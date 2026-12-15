@@ -17,7 +17,7 @@ func Setup(app *orbit.App) {
 	app.Collection("posts", orbit.Fields{
 		"title":    orbit.String().Required(),
 		"body":     orbit.String(),
-		"owner_id": orbit.String().Required(),
+		"owner_id": orbit.Relation("users").Required().OnDelete(orbit.Cascade),
 	})
 
 	ownerOrAdmin := func(c *orbit.Ctx) orbit.Filter {
