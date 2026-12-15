@@ -81,14 +81,14 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## docs: readme and website
 
-- [ ] docs: replace the README with the Orbit overview
+- [x] docs: replace the README with the Orbit overview
   - Do: `README.md` currently describes an unrelated project. Rewrite it for Orbit: what it is, the project shape (docs/adr/0001), a short example from `examples/blog`, install and quickstart, license (MIT, matches LICENSE), links to the website, CONTRIBUTING and SECURITY. Use `assets/icon/icon.png` as the logo. English.
   - Done when: README describes Orbit only and its code sample compiles against the real API.
-- [ ] docs: create the Astro Starlight site in website
+- [x] docs: create the Astro Starlight site in website
   - Do: `website/` with Astro Starlight, `site: "https://nikitaberezhnyj.github.io"`, `base: "/orbit"`, the logo and favicon from `assets/icon`, sidebar sections matching the pages listed in the next task, an index page. Commit `package-lock.json`.
   - Done when: the site builds.
   - Check: `npm --prefix website install && npm --prefix website run build`
-- [ ] docs: write the v0.1 documentation pages
+- [x] docs: write the v0.1 documentation pages
   - Do: pages: introduction and philosophy, quickstart (init, dev, first collection), collections and fields, users, roles and auth endpoints, rules and filters, hooks, custom routes and database access, migrations (including destructive changes and `--allow-destructive`), CLI reference, configuration, deployment (binary and Docker), roadmap (from docs/ROADMAP.md). All code samples are taken from or checked against `examples/blog` and the public API. This is the documentation update for v0.1.
   - Done when: every page exists, builds and has no placeholder text.
   - Check: `npm --prefix website run build`

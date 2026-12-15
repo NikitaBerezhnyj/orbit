@@ -1,0 +1,32 @@
+---
+title: Introduction
+description: What Orbit is and why it works the way it does.
+sidebar:
+  order: 1
+---
+
+Orbit is a self-hosted backend platform for Go. It is a library plus a CLI. You write a small Go program, called a **project**, that declares collections, rules, hooks and roles. Orbit supplies the HTTP API, SQLite storage, migrations, email and password auth with JWT, and a dev mode that rebuilds and restarts on change.
+
+The result is one process and one static binary that you fully control. Orbit suits solo developers, startups, pet projects and internal services.
+
+## Philosophy
+
+**Everything is code.** Schema, access rules and behaviour live in your Go program, next to the rest of your code. You review them in pull requests and test them with `go test`.
+
+**A library, not a runtime.** Go cannot safely load user code into a running binary, so Orbit is not a prebuilt server you configure. Your project imports Orbit and compiles into its own binary. The `orbit` CLI builds it, runs it and restarts it on change.
+
+**Rules are filters.** A read, update or delete rule returns a filter that Orbit adds to the SQL. Lists contain only the records the caller may see, and pagination stays correct. A record a rule hides looks like a record that does not exist.
+
+**Deny by default.** A collection without a rule for an operation rejects that operation.
+
+**Typed roles.** Roles are declared in code as `orbit.Role` values and compared as values, not as loose strings.
+
+**Pure Go.** SQLite comes from `modernc.org/sqlite`, so there is no CGO. Cross-compiling and Docker builds stay simple.
+
+## What v0.1 does not include
+
+PostgreSQL, password reset by email, relations between collections, realtime, OpenAPI generation, plugins, file storage, rate limiting and an admin UI are not part of v0.1. See the [roadmap](/orbit/reference/roadmap/).
+
+## Next
+
+Follow the [quickstart](/orbit/start/quickstart/) to get an API running in a few minutes.
