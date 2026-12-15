@@ -1,0 +1,42 @@
+// Package blog is a small example app: users with roles, and posts that
+// everyone can read but only their owner or an admin can change.
+package blog
+
+import "github.com/NikitaBerezhnyj/orbit"
+
+const (
+	Admin = orbit.Role("admin")
+	User  = orbit.Role("user")
+)
+
+// Setup declares the blog on app.
+func Setup(app *orbit.App) {
+	app.Roles(Admin, User)
+	app.DefaultRole(User)
+
+	app.Collection("posts", orbit.Fields{
+		"title":    orbit.String().Required(),
+		"body":     orbit.String(),
+		"owner_id": orbit.String().Required(),
+	})
+
+	ownerOrAdmin := func(c *orbit.Ctx) orbit.Filter {
+		switch {
+		case c.User == nil:
+			return nil
+		case c.User.Role == Admin:
+			return orbit.Allow()
+		}
+		return orbit.Eq("owner_id", c.User.ID)
+	}
+
+	app.Read("posts", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
+	app.Create("posts", func(c *orbit.Ctx) bool { return c.User != nil })
+	app.Update("posts", ownerOrAdmin)
+	app.Delete("posts", ownerOrAdmin)
+
+	app.BeforeCreate("posts", func(c *orbit.Ctx, r *orbit.Record) error {
+		r.Set("owner_id", c.User.ID)
+		return nil
+	})
+}

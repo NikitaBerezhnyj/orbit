@@ -125,24 +125,40 @@ func (a *App) Run() error {
 	}
 }
 
-func (a *App) serve() error {
+// Start validates the declarations, opens the database, applies safe schema
+// changes and prepares auth and the records API, so Handler serves a working
+// app without a listener. stop closes the database.
+func (a *App) Start(ctx context.Context) (stop func() error, err error) {
 	if err := a.validateRules(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := a.openStore(); err != nil {
-		return err
+		return nil, err
 	}
-	defer a.store.Close()
-	pending, err := a.sync(context.Background())
+	defer func() {
+		if err != nil {
+			a.store.Close()
+		}
+	}()
+	pending, err := a.sync(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if steps := pending.Steps(); len(steps) > 0 {
+		return nil, fmt.Errorf("orbit: destructive migrations are pending, run `orbit migrate` to review and apply them:\n%s", schema.FormatSteps(steps))
+	}
+	if err := a.startAuth(ctx); err != nil {
+		return nil, err
+	}
+	return a.store.Close, nil
+}
+
+func (a *App) serve() error {
+	stopStore, err := a.Start(context.Background())
 	if err != nil {
 		return err
 	}
-	if steps := pending.Steps(); len(steps) > 0 {
-		return fmt.Errorf("orbit: destructive migrations are pending, run `orbit migrate` to review and apply them:\n%s", schema.FormatSteps(steps))
-	}
-	if err := a.startAuth(context.Background()); err != nil {
-		return err
-	}
+	defer stopStore()
 	srv := &http.Server{
 		Addr:              ":" + a.cfg.Port,
 		Handler:           a.Handler(),

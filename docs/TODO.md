@@ -74,7 +74,7 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## test: example project
 
-- [ ] test: add a blog example that runs end to end
+- [x] test: add a blog example that runs end to end
   - Do: `examples/blog` as a package in this module: users with roles `admin` and `user`, `posts` readable by everyone, writable by owner and admin, a BeforeCreate hook setting `owner_id`. An integration test registers two users and checks the rule behaviour through `httptest`. The docs pages reuse this code.
   - Done when: the test passes and covers the owner/admin/anonymous cases.
   - Check: `go test ./examples/...`
