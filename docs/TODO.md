@@ -81,7 +81,7 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## docs: readme and website
 
-- [ ] docs: replace the README with the Orbit overview
+- [x] docs: replace the README with the Orbit overview
   - Do: `README.md` currently describes an unrelated project. Rewrite it for Orbit: what it is, the project shape (docs/adr/0001), a short example from `examples/blog`, install and quickstart, license (MIT, matches LICENSE), links to the website, CONTRIBUTING and SECURITY. Use `assets/icon/icon.png` as the logo. English.
   - Done when: README describes Orbit only and its code sample compiles against the real API.
 - [ ] docs: create the Astro Starlight site in website
