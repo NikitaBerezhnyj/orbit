@@ -4,7 +4,7 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## chore: reset to the library skeleton
 
-- [ ] chore: remove the prototype and start a clean module
+- [x] chore: remove the prototype and start a clean module
   - Do: delete `cmd/`, `internal/`, `pkg/`, `docs/docs.go`, `docs/swagger.*`, `test.http`, `Dockerfile`, `docker-compose.yaml`. Keep `docs/*.md`, `docs/adr/`, `assets/`, LICENSE, CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md, `.github/`. Add a root `doc.go` with `package orbit`. Reset `go.mod` to `module github.com/NikitaBerezhnyj/orbit`, `go 1.25`, and run `go mod tidy`. Extend `.gitignore` with `.env`, `.vscode`, `*.db`, `*.db-*`, `.orbit/`, `bin/`, `dist/`, `website/node_modules/`, `website/dist/`, `website/.astro/`. Do not read `.env`.
   - Done when: the repository has no prototype code, the module builds.
   - Check: `go build ./... && go vet ./... && go test ./...`
