@@ -44,7 +44,7 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## feat: rules api and hooks
 
-- [ ] feat: add rules for collection operations
+- [x] feat: add rules for collection operations
   - Do: public `orbit.Ctx` (`User *User`, `Request *http.Request`, `DB`), `orbit.Allow()`, `orbit.Deny()`, `App.Read/Update/Delete(collection, func(*Ctx) Filter)` and `App.Create(collection, func(*Ctx) bool or Decision)`. Missing rule means deny. Rules for unknown collections are a startup error. Evaluate rules in `internal/api` and combine the resulting filter with the request filter using AND.
   - Done when: unit tests cover default deny, allow, anonymous user (`User == nil`) handling, filter combination and unknown-collection error.
   - Check: `go test ./internal/api/...`

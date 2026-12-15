@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/NikitaBerezhnyj/orbit/internal/api"
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
@@ -24,6 +25,7 @@ type App struct {
 	collections []*schema.Collection
 	roles       auth.Roles
 	userFields  Fields
+	rules       *api.Rules
 	store       *store.Store
 	auth        *auth.Service
 }
@@ -41,7 +43,7 @@ func newApp(cfg config) (*App, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	a := &App{cfg: cfg, mux: http.NewServeMux()}
+	a := &App{cfg: cfg, mux: http.NewServeMux(), rules: api.NewRules()}
 	a.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"status":"ok"}`)
@@ -122,6 +124,9 @@ func (a *App) Run() error {
 }
 
 func (a *App) serve() error {
+	if err := a.validateRules(); err != nil {
+		return err
+	}
 	if err := a.openStore(); err != nil {
 		return err
 	}
