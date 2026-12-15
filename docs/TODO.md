@@ -108,7 +108,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: database dialects and postgresql
 
-- [ ] refactor: add the store dialect and the DB_URL setting
+- [x] refactor: add the store dialect and the DB_URL setting
   - Do: introduce `store.Dialect` (placeholder rebinding, column types, schema inspection returning neutral structs, SQL for migration steps, error classification as unique, foreign key or other) with the SQLite implementation extracted from the current code (`internal/store`, `internal/schema/migrate.go`, `internal/auth/roles.go`). `Store` owns the dialect and rebinds in its exec and query wrappers only. `store.Open` takes a `DB_URL`: `sqlite:<path>` (including `sqlite::memory:`), `postgres://` and `postgresql://` are recognised, anything else is an error that lists the accepted forms. Replace `INSERT OR IGNORE` with `ON CONFLICT DO NOTHING`. Config: `DB_URL` default `sqlite:./orbit.db`, remove `DB_PATH` everywhere (config.go, `.env.example`, scaffold templates under `cmd/orbit/templates`, `examples/blog` test, README, `website/src/content/docs` pages). The API layer asks the dialect to classify errors instead of matching SQLite text. Behaviour on SQLite must not change. Do not add the PostgreSQL implementation yet.
   - Done when: all existing tests pass unchanged apart from the setting rename; `DB_URL` parsing has table tests including invalid values; no `DB_PATH` remains outside git history.
   - Check: `go build ./... && go vet ./... && go test ./...`
