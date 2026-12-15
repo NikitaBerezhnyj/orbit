@@ -67,6 +67,9 @@ func (a *App) Collection(name string, fields Fields) {
 			panic(fmt.Sprintf("orbit: collection %q declared twice", name))
 		}
 	}
+	if _, err := schema.Order(append(a.collections[:len(a.collections):len(a.collections)], c)); err != nil {
+		panic(err)
+	}
 	a.collections = append(a.collections, c)
 }
 
@@ -196,11 +199,11 @@ func (a *App) sync(ctx context.Context) (schema.Pending, error) {
 	if err != nil {
 		return schema.Pending{}, err
 	}
-	held, err := schema.Sync(ctx, a.store, append([]*schema.Collection{users}, a.collections...))
+	heldRoles, err := a.roles.Sync(ctx, a.store)
 	if err != nil {
 		return schema.Pending{}, err
 	}
-	heldRoles, err := a.roles.Sync(ctx, a.store)
+	held, err := schema.Sync(ctx, a.store, append([]*schema.Collection{users}, a.collections...))
 	if err != nil {
 		return schema.Pending{}, err
 	}

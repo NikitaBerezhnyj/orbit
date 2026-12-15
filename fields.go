@@ -19,4 +19,13 @@ var (
 	Bool     = schema.Bool
 	Time     = schema.Time
 	Password = schema.Password
+	Relation = schema.Relation
+)
+
+type OnDelete = schema.OnDelete
+
+const (
+	Restrict = schema.Restrict
+	Cascade  = schema.Cascade
+	SetNull  = schema.SetNull
 )

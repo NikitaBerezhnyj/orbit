@@ -49,8 +49,10 @@ func TestCollectionPanicsOnInvalidDeclaration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.Collection("posts", Fields{"title": String().Required()})
+	a.Collection("posts", Fields{"title": String().Required(), "author_id": Relation("authors")})
 	for name, fn := range map[string]func(){
+		"relation cycle":  func() { a.Collection("authors", Fields{"post_id": Relation("posts")}) },
+		"set null needed": func() { a.Collection("tags", Fields{"post_id": Relation("posts").Required().OnDelete(SetNull)}) },
 		"duplicate": func() { a.Collection("posts", Fields{}) },
 		"bad name":  func() { a.Collection("Bad", Fields{}) },
 	} {

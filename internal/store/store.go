@@ -122,6 +122,49 @@ func (s *Store) Tx(ctx context.Context, fn func(*Tx) error) error {
 	return tx.Commit()
 }
 
+// SchemaTx is Tx for schema changes. SQLite rebuilds a table by dropping the
+// old one, which would fire foreign key actions on rows that reference it, so
+// enforcement is off inside the transaction and checked before it commits.
+func (s *Store) SchemaTx(ctx context.Context, fn func(*Tx) error) error {
+	if s.dialect.Name() != "sqlite" {
+		return s.Tx(ctx, fn)
+	}
+	c, err := s.root.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if _, err := c.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		return err
+	}
+	defer c.ExecContext(context.WithoutCancel(ctx), "PRAGMA foreign_keys = ON")
+	tx, err := c.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	err = fn(&Tx{&Store{db: tx, root: s.root, dialect: s.dialect}})
+	if err == nil {
+		err = foreignKeyCheck(ctx, tx)
+	}
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+func foreignKeyCheck(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	if rows.Next() {
+		return fmt.Errorf("store: the change leaves records pointing at missing records")
+	}
+	return rows.Err()
+}
+
 func (s *Store) Count(ctx context.Context, table string, f Filter) (int64, error) {
 	tbl, err := ident(table)
 	if err != nil {

@@ -32,7 +32,12 @@ type Column struct {
 	Type    ColumnType
 	NotNull bool
 	Unique  bool
+	Ref     *Ref
 }
+
+// Ref is a foreign key to the id of Table. OnDelete is the SQL action:
+// "CASCADE", "SET NULL" or "RESTRICT".
+type Ref struct{ Table, OnDelete string }
 
 // Stmt is one SQL statement with its arguments, written with "?" placeholders.
 type Stmt struct {
@@ -44,12 +49,12 @@ type Stmt struct {
 // expression per entry of Columns and takes Args; Dedupe lists quoted columns
 // that become unique and whose duplicate rows are dropped, keeping the first.
 type Rebuild struct {
-	Table     string
-	Create    func(table string) string
-	Columns   []string
-	Select    []string
-	Args      []any
-	Dedupe    []string
+	Table   string
+	Create  func(table string) string
+	Columns []string
+	Select  []string
+	Args    []any
+	Dedupe  []string
 }
 
 // AlterKind is the kind of an AlterOp.
@@ -63,12 +68,15 @@ const (
 	AddUnique
 	DropUnique
 	DropColumn
+	AddRef
+	DropRef
 )
 
 // AlterOp is one in-place change to a column. Type is the target type and From
 // the current one (SetType); Default fills existing rows (AddColumn,
 // SetRequired); Required and Unique are the constraints of an added column;
-// Dedupe deletes later rows with duplicate values before AddUnique.
+// Dedupe deletes later rows with duplicate values before AddUnique. Ref is the
+// foreign key of an added column or of AddRef.
 type AlterOp struct {
 	Kind             AlterKind
 	Column           string
@@ -76,6 +84,7 @@ type AlterOp struct {
 	Default          any
 	Required, Unique bool
 	Dedupe           bool
+	Ref              *Ref
 }
 
 // Dialect hides what differs between databases.

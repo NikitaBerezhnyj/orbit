@@ -61,6 +61,16 @@ func New(name string, fields Fields) (*Collection, error) {
 		case reserved[n]:
 			return nil, fmt.Errorf("schema: field name %q in %q is reserved", n, name)
 		}
+		switch {
+		case f.kind == kindRelation && f.target == "":
+			return nil, fmt.Errorf("schema: relation %q of %q needs a target collection", n, name)
+		case f.kind == kindRelation && f.required && f.onDelete == SetNull:
+			return nil, fmt.Errorf("schema: required relation %q of %q cannot use SetNull", n, name)
+		case f.kind == kindRelation && f.def != nil:
+			return nil, fmt.Errorf("schema: relation %q of %q cannot have a default", n, name)
+		case f.kind != kindRelation && f.onDelete != Restrict:
+			return nil, fmt.Errorf("schema: only a relation can have OnDelete, not %q of %q", n, name)
+		}
 		if f.def != nil {
 			if f.kind == kindPassword {
 				return nil, fmt.Errorf("schema: password field %q of %q cannot have a default", n, name)
@@ -90,6 +100,9 @@ func (c *Collection) createSQL(d store.Dialect, table string) string {
 		}
 		if f.unique {
 			col += " UNIQUE"
+		}
+		if r := f.ref(); r != nil {
+			col += fmt.Sprintf(" REFERENCES %s (\"id\") ON DELETE %s", quote(r.Table), r.OnDelete)
 		}
 		cols = append(cols, col)
 	}
@@ -239,4 +252,46 @@ func (c *Collection) ParseQuery(name, s string) (any, error) {
 		return nil, fmt.Errorf("%s must be a valid %s", name, f.typeName())
 	}
 	return v, nil
+}
+
+// Order returns cols so that every collection comes after the collections its
+// relations point to. A relation to itself is fine; any other cycle is an
+// error. Targets that are not in cols are ignored.
+func Order(cols []*Collection) ([]*Collection, error) {
+	byName := make(map[string]*Collection, len(cols))
+	for _, c := range cols {
+		byName[c.Name] = c
+	}
+	var out []*Collection
+	state := map[string]int{}
+	var path []string
+	var visit func(c *Collection) error
+	visit = func(c *Collection) error {
+		switch state[c.Name] {
+		case 1:
+			return fmt.Errorf("schema: relations form a cycle: %s -> %s", strings.Join(path, " -> "), c.Name)
+		case 2:
+			return nil
+		}
+		state[c.Name] = 1
+		path = append(path, c.Name)
+		for _, n := range c.names {
+			t := byName[c.Fields[n].target]
+			if c.Fields[n].kind == kindRelation && t != nil && t != c {
+				if err := visit(t); err != nil {
+					return err
+				}
+			}
+		}
+		path = path[:len(path)-1]
+		state[c.Name] = 2
+		out = append(out, c)
+		return nil
+	}
+	for _, c := range cols {
+		if err := visit(c); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }

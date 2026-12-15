@@ -18,7 +18,17 @@ func setup(t *testing.T, s *store.Store, extra schema.Fields) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := s.Exec(ctx, `CREATE TABLE IF NOT EXISTS _orbit_roles (id TEXT PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
 	if err := schema.Migrate(ctx, s, []*schema.Collection{users}, schema.Options{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func addRole(t *testing.T, s *store.Store, id string) {
+	t.Helper()
+	if err := s.Exec(ctx, `INSERT INTO _orbit_roles (id) VALUES (?)`, id); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -146,6 +156,7 @@ func TestRemovingRoleInUseIsDestructive(t *testing.T) {
 func TestUserFieldExtension(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		setup(t, s, schema.Fields{"name": schema.String().Required()})
+		addRole(t, s, "user")
 		users, _ := Users(schema.Fields{"name": schema.String().Required()})
 		if _, err := users.ForCreate(map[string]any{"email": "a@x.io", "password": "pw", "role_id": "user"}); err == nil {
 			t.Fatal("extra required field not enforced")

@@ -43,7 +43,7 @@ func (p Pending) Steps() []Step {
 // Apply runs all pending changes, each collection in its own transaction.
 func (p Pending) Apply(ctx context.Context, s *store.Store) error {
 	for _, ch := range p.changes {
-		err := s.Tx(ctx, func(tx *store.Tx) error {
+		err := s.SchemaTx(ctx, func(tx *store.Tx) error {
 			d := s.Dialect()
 			err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS _orbit_migrations (
   id `+d.TypeSQL(store.AutoKey)+`,
@@ -162,10 +162,26 @@ func diff(ctx context.Context, s *store.Store, cols []*Collection) (Pending, err
 		return Pending{}, err
 	}
 	existing := map[string]bool{}
+	all := map[string]bool{}
 	for _, n := range tables {
+		all[n] = true
 		if !strings.HasPrefix(n, "_") {
 			existing[n] = true
 		}
+	}
+	declared := map[string]bool{}
+	for _, c := range cols {
+		declared[c.Name] = true
+	}
+	for _, c := range cols {
+		for _, n := range c.names {
+			if f := c.Fields[n]; f.kind == kindRelation && !declared[f.target] && !all[f.target] {
+				return Pending{}, fmt.Errorf("schema: relation %s.%s points to unknown collection %q", c.Name, n, f.target)
+			}
+		}
+	}
+	if cols, err = Order(cols); err != nil {
+		return Pending{}, err
 	}
 	var p Pending
 	for _, c := range cols {
@@ -176,7 +192,7 @@ func diff(ctx context.Context, s *store.Store, cols []*Collection) (Pending, err
 			})
 			continue
 		}
-		ch, err := diffCollection(ctx, s, c)
+		ch, err := diffCollection(ctx, s, c, all)
 		if err != nil {
 			return Pending{}, err
 		}
@@ -197,7 +213,7 @@ func diff(ctx context.Context, s *store.Store, cols []*Collection) (Pending, err
 	return p, nil
 }
 
-func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change, error) {
+func diffCollection(ctx context.Context, s *store.Store, c *Collection, tables map[string]bool) (change, error) {
 	have, err := s.Dialect().Columns(ctx, s, c.Name)
 	if err != nil {
 		return change{}, err
@@ -214,6 +230,7 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 		args    []any
 		dedupe  []string
 		ops     []store.AlterOp
+		pre     []store.Stmt
 	)
 	step := func(destructive bool, format string, a ...any) {
 		ch.steps = append(ch.steps, Step{Collection: c.Name, Description: fmt.Sprintf(format, a...), Destructive: destructive})
@@ -236,12 +253,18 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 		qn := quote(n)
 		h, ok := have[n]
 		if !ok {
-			if f.required && f.def == nil && rows > 0 {
+			relation := f.kind == kindRelation
+			if f.required && f.def == nil && rows > 0 && !relation {
 				return change{}, fmt.Errorf("schema: cannot add required field %q to %q: the table has rows and the field has no default", n, c.Name)
 			}
-			step(false, "add field %s.%s", c.Name, n)
-			ops = append(ops, store.AlterOp{Kind: store.AddColumn, Column: n, Type: f.columnType(), Default: f.def, Required: f.required, Unique: f.unique})
-			if f.required || f.unique {
+			if f.required && relation && rows > 0 {
+				step(true, "add required relation %s.%s: the %d existing rows have no target and would be deleted", c.Name, n, rows)
+				pre = append(pre, store.Stmt{SQL: "DELETE FROM " + quote(c.Name)})
+			} else {
+				step(false, "add field %s.%s", c.Name, n)
+			}
+			ops = append(ops, store.AlterOp{Kind: store.AddColumn, Column: n, Type: f.columnType(), Default: f.def, Required: f.required, Unique: f.unique, Ref: f.ref()})
+			if f.required || f.unique || relation {
 				rebuild = true
 			} else {
 				added = append(added, n)
@@ -301,6 +324,30 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 			ops = append(ops, store.AlterOp{Kind: store.DropUnique, Column: n})
 			rebuild = true
 		}
+		if want := f.ref(); !sameRef(want, h.Ref) {
+			switch {
+			case want == nil:
+				step(false, "remove relation from %s.%s", c.Name, n)
+			default:
+				orphans, err := orphanCount(c.Name, n, want.Table, tables, count)
+				if err != nil {
+					return change{}, err
+				}
+				if orphans > 0 {
+					step(true, "change relation of %s.%s to %s: %d rows without a matching target would be deleted", c.Name, n, want.Table, orphans)
+					pre = append(pre, orphanDelete(c.Name, n, want.Table, tables))
+				} else {
+					step(false, "change relation of %s.%s to %s", c.Name, n, want.Table)
+				}
+			}
+			if h.Ref != nil {
+				ops = append(ops, store.AlterOp{Kind: store.DropRef, Column: n})
+			}
+			if want != nil {
+				ops = append(ops, store.AlterOp{Kind: store.AddRef, Column: n, Ref: want})
+			}
+			rebuild = true
+		}
 		selects = append(selects, expr)
 	}
 	for n := range have {
@@ -335,5 +382,28 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 			Dedupe:  dedupe,
 		})
 	}
+	ch.stmts = append(pre, ch.stmts...)
 	return ch, nil
+}
+
+func sameRef(a, b *store.Ref) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+// orphanDelete deletes the rows whose value points at no record of target. A
+// target that does not exist yet is empty, so every value is an orphan.
+func orphanDelete(table, column, target string, tables map[string]bool) store.Stmt {
+	q := fmt.Sprintf("DELETE FROM %s WHERE %s IS NOT NULL", quote(table), quote(column))
+	if tables[target] {
+		q += fmt.Sprintf(" AND %s NOT IN (SELECT \"id\" FROM %s)", quote(column), quote(target))
+	}
+	return store.Stmt{SQL: q}
+}
+
+func orphanCount(table, column, target string, tables map[string]bool, count func(string) (int64, error)) (int64, error) {
+	q := orphanDelete(table, column, target, tables).SQL
+	return count("SELECT COUNT(*)" + strings.TrimPrefix(q, "DELETE"))
 }
