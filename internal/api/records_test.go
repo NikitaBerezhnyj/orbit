@@ -24,7 +24,7 @@ func newEnv(t *testing.T, s *store.Store, setup func(*Rules)) *env {
 	return newEnvHooks(t, s, setup, func(*Hooks) {})
 }
 
-func newEnvHooks(t *testing.T, s *store.Store, setup func(*Rules), setupHooks func(*Hooks)) *env {
+func newEnvHooks(t *testing.T, s *store.Store, setup func(*Rules), setupHooks func(*Hooks), extra ...*schema.Collection) *env {
 	t.Helper()
 	ctx := context.Background()
 	users, err := auth.Users(nil)
@@ -42,7 +42,12 @@ func newEnvHooks(t *testing.T, s *store.Store, setup func(*Rules), setupHooks fu
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := schema.Sync(ctx, s, []*schema.Collection{users, posts}); err != nil {
+	roles := auth.Roles{Declared: []auth.Role{"admin", "user"}, Default: "user"}
+	if _, err := roles.Sync(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	cols := append([]*schema.Collection{users, posts}, extra...)
+	if _, err := schema.Sync(ctx, s, cols); err != nil {
 		t.Fatal(err)
 	}
 	svc, err := auth.NewService(s, users, auth.Role("user"), strings.Repeat("k", 32))
@@ -58,7 +63,7 @@ func newEnvHooks(t *testing.T, s *store.Store, setup func(*Rules), setupHooks fu
 	setupHooks(hooks)
 	mux := http.NewServeMux()
 	svc.Routes(mux)
-	NewRecords(s, rules, hooks, users, posts).Routes(mux)
+	NewRecords(s, rules, hooks, cols...).Routes(mux)
 	return &env{t: t, handler: svc.Middleware(mux)}
 }
 

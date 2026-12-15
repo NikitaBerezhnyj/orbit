@@ -208,6 +208,10 @@ func (rc *Records) remove(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
+		if rc.store.Classify(err) == store.ErrForeignKey {
+			writeError(w, http.StatusConflict, "other records still reference this record")
+			return
+		}
 		rc.writeWriteError(w, err)
 		return
 	}
@@ -328,8 +332,12 @@ func writeInputError(w http.ResponseWriter, err error) {
 }
 
 func (rc *Records) writeStoreError(w http.ResponseWriter, err error) {
-	if rc.store.Classify(err) == store.ErrUnique {
+	switch rc.store.Classify(err) {
+	case store.ErrUnique:
 		writeError(w, http.StatusConflict, "a record with this value already exists")
+		return
+	case store.ErrForeignKey:
+		writeError(w, http.StatusBadRequest, "a related record does not exist")
 		return
 	}
 	serverError(w, err)
