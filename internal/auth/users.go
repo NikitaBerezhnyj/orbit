@@ -10,6 +10,9 @@ import (
 // UsersCollection is the name of the built-in users collection.
 const UsersCollection = "users"
 
+// RolesTable is the table of declared roles, the target of users.role_id.
+const RolesTable = "_orbit_roles"
+
 var builtinFields = []string{"email", "password", "role_id"}
 
 // Users builds the built-in users collection extended with extra fields.
@@ -17,7 +20,7 @@ func Users(extra schema.Fields) (*schema.Collection, error) {
 	fields := schema.Fields{
 		"email":    schema.String().Required().Unique(),
 		"password": schema.Password().Required(),
-		"role_id":  schema.String().Required(),
+		"role_id":  schema.Relation(RolesTable).Required(),
 	}
 	for n, f := range extra {
 		for _, b := range builtinFields {

@@ -266,6 +266,7 @@ func TestMiddlewareResolvesUser(t *testing.T) {
 func TestRegisterAcceptsCustomUserFields(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		setup(t, s, schema.Fields{"name": schema.String()})
+		addRole(t, s, "user")
 		users, _ := Users(schema.Fields{"name": schema.String()})
 		svc, _ := NewService(s, users, "user", strings.Repeat("k", 32))
 		svc.Init(ctx)
