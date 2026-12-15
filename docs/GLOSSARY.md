@@ -24,6 +24,10 @@ _Avoid_: table, model, entity
 One typed, named column of a **Collection** (string, int, float, bool, time, password), with constraints such as required or unique.
 _Avoid_: column, attribute
 
+**Relation**:
+A **Field** whose value is the id of a **Record** in another **Collection**, backed by a foreign key; its delete policy says what happens to the referencing **Records** (cascade, set null or restrict).
+_Avoid_: reference, link, foreign key (that is the storage mechanism)
+
 **Record**:
 One row of a **Collection**, read and written through typed getters.
 _Avoid_: document, row, item
@@ -51,6 +55,12 @@ _Avoid_: trigger, callback, middleware
 **Ctx**:
 The value passed to **Rules** and **Hooks**, carrying the current **User** (if any), the HTTP request and database access.
 _Avoid_: session, context (reserved for Go's `context`)
+
+## Mail
+
+**Mailer**:
+The component that delivers email for password reset and verification; SMTP by default, replaceable by the **Project**.
+_Avoid_: email service, SMTP client
 
 ## Schema changes
 

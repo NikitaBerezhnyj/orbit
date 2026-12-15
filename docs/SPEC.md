@@ -7,6 +7,8 @@ Audience: solo developers, startups, pet projects, internal services. It is a pu
 
 "Finished" for this round (v0.1): the owner can build a real small app on Orbit in a few evenings: declare collections, get a working authenticated REST API with rules and hooks, change code and see it reload, deploy one binary or a Docker image, and read the documentation on a GitHub Pages site. Later versions are in docs/ROADMAP.md.
 
+Round v0.2 (production readiness): PostgreSQL next to SQLite, relations between collections, a mailer with password reset and email verification, and rate limiting on auth endpoints. v0.1 is released; nobody depends on the API yet, so v0.2 may change the public API and configuration freely (for example `DB_PATH` is removed). Compatibility promises start at v1.0.
+
 ## Product shape
 Orbit is a library, not a prebuilt server (docs/adr/0001). A Project looks like:
 
@@ -34,7 +36,7 @@ The exact signatures are decided while implementing; the shape (builder schema, 
 `app.Run()` reads `os.Args` and supports `serve` (default) and `migrate`. The `orbit` CLI builds the Project and calls its binary: `orbit dev`, `orbit start`, `orbit migrate`, `orbit init`.
 
 ## Features (v0.1)
-- **App and config**: `orbit.New()` loads `.env` and environment: `PORT` (default 8080), `DB_PATH` (default `./orbit.db`), `JWT_SECRET` (required), `ENV` (`development` or `production`). Graceful shutdown on SIGINT/SIGTERM. `GET /health` returns 200.
+- **App and config**: `orbit.New()` loads `.env` and environment: `PORT` (default 8080), `DB_URL` (default `sqlite:./orbit.db`; see v0.2 for the format), `JWT_SECRET` (required), `ENV` (`development` or `production`). Graceful shutdown on SIGINT/SIGTERM. `GET /health` returns 200.
 - **Storage**: SQLite through `modernc.org/sqlite` (no CGO). Internal query builder with parameterised SQL and a `Filter` type.
 - **Collections and fields**: builder API; field types string, int, float, bool, time, password; constraints required, unique, default. Orbit adds `id` (text, generated), `created_at`, `updated_at` to every collection.
 - **Migrations**: on `serve` and `migrate`, Orbit diffs the declared schema against the database. Safe changes are applied automatically. A destructive change is never applied silently: `orbit migrate` in an interactive terminal prints the destructive steps and asks to confirm or cancel; `orbit migrate --allow-destructive` applies without asking; with no terminal (CI, Docker) and no flag it exits non-zero with a message naming the flag and never waits for input. `serve` applies only safe changes and refuses to start when destructive changes are pending, pointing to `orbit migrate`.
@@ -49,14 +51,26 @@ The exact signatures are decided while implementing; the shape (builder schema, 
 - **Documentation site**: Astro (Starlight) in `website/`, deployed to GitHub Pages; covers quickstart, collections, auth, rules, hooks, migrations, CLI, deployment, roadmap.
 - **CI/CD**: one workflow checks, builds and publishes CLI binaries to GitHub Releases on a version tag; another deploys the website to GitHub Pages.
 
-## Out of scope (v0.1)
-PostgreSQL, password reset by email, relations between collections, WebSocket/realtime, OpenAPI generation, compile-time plugins, file storage, rate limiting, admin UI, multi-tenancy, sandboxing untrusted code, distributed features, autoscaling. Where each goes is in docs/ROADMAP.md.
+## Features (v0.2)
+- **One database setting**: `DB_URL` is the only database setting; its scheme declares the driver, nothing is guessed from the shape of a path. `sqlite:./orbit.db`, `sqlite::memory:` select SQLite; `postgres://...` or `postgresql://...` select PostgreSQL. Any other value, or a bare path without a scheme, is a startup error naming the accepted forms. Default `sqlite:./orbit.db`. `DB_PATH` is removed.
+- **Dialects** (docs/adr/0005): the store holds a `Dialect` that hides placeholders, column types, schema introspection, `ALTER` strategy and constraint-error recognition. Everything above the store (filters, rules, CRUD, hooks, auth, migration diffing and its destructive-change protection) is the same for both databases. On PostgreSQL migrations use native `ALTER TABLE`; on SQLite they keep rebuilding the table. Time values stay RFC3339 UTC text in both databases. `Ctx.DB.Raw()` is the plain `*sql.DB`, so raw SQL follows the active database's syntax (`?` for SQLite, `$1` for PostgreSQL). No tool moves data between the two databases.
+- **Relations**: `orbit.Relation("users")` field type with `.OnDelete(orbit.Cascade | orbit.SetNull | orbit.Restrict)`, `Restrict` by default, `.Required()` like other fields. The value is the referenced record's id, backed by a real `FOREIGN KEY` on both databases. Referencing a missing record returns 400; deleting a record that a `Restrict` relation still points to returns 409. Migrations create collections in dependency order and reject cycles other than self-references. `users.role_id` becomes a real foreign key to the roles table. There are no joins and no `expand` in v0.2.
+- **Mailer** (`orbit.Mailer`, `Send(ctx, Message) error`): default SMTP over `net/smtp` with STARTTLS from `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`; replaceable with `app.Mailer(m)`. With `ENV=development` and no SMTP configured, messages are printed to the log. In production without SMTP, mail endpoints answer 404 and startup logs a warning.
+- **Password reset**: `POST /api/auth/forgot-password` always answers 200 and never reveals whether the email exists; `POST /api/auth/reset-password` takes the token and a new password. Tokens are 32 random bytes, stored hashed, single-use, valid for 1 hour; a successful reset revokes every session of the user.
+- **Email verification**: `users.verified` (bool, false at registration), `POST /api/auth/request-verification` and `POST /api/auth/verify`; a verification mail is sent at registration when mail is available; tokens valid 24 hours. Login does not require verification; rules read `ctx.User.Verified`.
+- **Rate limiting**: in-memory token bucket per client IP and route for `/api/auth/*` only, default 10 requests per minute, `app.RateLimit(n, per)` to change it, answers 429 with `Retry-After`. `TRUST_PROXY=true` makes the client IP come from `X-Forwarded-For`. Stale buckets are dropped so memory stays bounded.
+- **Deployment**: the scaffolded `docker-compose.yaml` gains a `postgres` profile; CI runs the test suites against a PostgreSQL service container.
+- **Documentation and release**: website pages for all of the above, then `VERSION` becomes `0.2.0`.
+
+## Out of scope (v0.1 and v0.2)
+Joins and `expand`, realtime (WebSocket/SSE), OpenAPI generation, compile-time plugins, file storage, admin UI, typed records, role permissions, data transfer between SQLite and PostgreSQL, multi-tenancy, sandboxing untrusted code, distributed features, autoscaling. Where each goes is in docs/ROADMAP.md.
 
 ## Technical decisions
 - Library, not runtime: Go cannot load user code safely at runtime, and "everything is code" means the Project is compiled with Orbit (docs/adr/0001).
 - Rules return filters, not booleans, so list endpoints stay correct and paginated (docs/adr/0002).
 - Typed roles from the start, because turning `string` into a type later would break every user's code (docs/adr/0003).
 - `modernc.org/sqlite`: pure Go keeps one static binary, easy cross-compilation and a CGO-free Docker build (docs/adr/0004).
+- Two databases through a small `Dialect` interface instead of an ORM or a migration library; one extra dependency, the pure-Go driver `github.com/jackc/pgx/v5/stdlib` (docs/adr/0005).
 - HTTP on `net/http` only; JWT with `golang-jwt/jwt/v5`; passwords with argon2id from `golang.org/x/crypto`.
 - Public API lives only in the root package `orbit`; everything else is under `internal/`.
 - Config comes from environment and `.env`; schema, rules and hooks come from code.
@@ -64,4 +78,4 @@ PostgreSQL, password reset by email, relations between collections, WebSocket/re
 - Website: Astro Starlight, `site` and `base` set for `https://nikitaberezhnyj.github.io/orbit`.
 
 ## Current state
-The repository contains a prototype from before this plan: a `net/http` server with module registration through `init()`, stub auth handlers that return fixed text, a file watcher that only logs, Swagger output, a Dockerfile and a compose file with Postgres (both are removed in the first task). There is no database access, no JWT, no rules or hooks, no tests, and the `orbit init` command is empty. The prototype is preserved in git history (`main`); the first task removes it. `LICENSE` is MIT. `README.md` still describes an unrelated project and is replaced in the docs tasks.
+v0.1 is released (tag v0.1.0): library, CLI, dev mode, SQLite, auth, rules, CRUD, hooks, example project, Astro website and release workflows all work. v0.2 is the work described above and tracked in docs/TODO.md.
