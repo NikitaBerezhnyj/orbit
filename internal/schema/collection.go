@@ -77,7 +77,9 @@ func New(name string, fields Fields) (*Collection, error) {
 }
 
 // CreateSQL returns the CREATE TABLE statement for the collection.
-func (c *Collection) CreateSQL() string {
+func (c *Collection) CreateSQL() string { return c.createSQL(c.Name) }
+
+func (c *Collection) createSQL(table string) string {
 	cols := []string{`"id" TEXT PRIMARY KEY`}
 	for _, n := range c.names {
 		f := c.Fields[n]
@@ -91,7 +93,7 @@ func (c *Collection) CreateSQL() string {
 		cols = append(cols, col)
 	}
 	cols = append(cols, `"created_at" TEXT NOT NULL`, `"updated_at" TEXT NOT NULL`)
-	return fmt.Sprintf("CREATE TABLE %q (\n  %s\n)", c.Name, strings.Join(cols, ",\n  "))
+	return fmt.Sprintf("CREATE TABLE %q (\n  %s\n)", table, strings.Join(cols, ",\n  "))
 }
 
 // ForCreate validates input for a new record: defaults are applied, required
