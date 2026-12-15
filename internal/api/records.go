@@ -1,6 +1,9 @@
 package api
 
 import (
+	"context"
+	"maps"
+	"reflect"
 	"encoding/json"
 	"errors"
 	"log"
@@ -23,11 +26,12 @@ const (
 type Records struct {
 	store       *store.Store
 	rules       *Rules
+	hooks       *Hooks
 	collections map[string]*schema.Collection
 }
 
-func NewRecords(s *store.Store, rules *Rules, collections ...*schema.Collection) *Records {
-	r := &Records{store: s, rules: rules, collections: map[string]*schema.Collection{}}
+func NewRecords(s *store.Store, rules *Rules, hooks *Hooks, collections ...*schema.Collection) *Records {
+	r := &Records{store: s, rules: rules, hooks: hooks, collections: map[string]*schema.Collection{}}
 	for _, c := range collections {
 		r.collections[c.Name] = c
 	}
@@ -114,10 +118,18 @@ func (rc *Records) create(w http.ResponseWriter, r *http.Request) {
 		writeInputError(w, err)
 		return
 	}
-	if err := rc.store.Insert(r.Context(), col.Name, rec); err != nil {
-		writeStoreError(w, err)
+	err = rc.store.Tx(r.Context(), func(tx *store.Tx) error {
+		hc := c.inTx(tx)
+		if err := rc.hooks.run(BeforeCreate, col.Name, hc, &rec); err != nil {
+			return hookError{err}
+		}
+		return tx.Insert(r.Context(), col.Name, rec)
+	})
+	if err != nil {
+		writeWriteError(w, err)
 		return
 	}
+	rc.afterHooks(AfterCreate, col.Name, c, rec)
 	writeJSON(w, http.StatusCreated, col.Public(rec))
 }
 
@@ -141,21 +153,36 @@ func (rc *Records) update(w http.ResponseWriter, r *http.Request) {
 		writeInputError(w, err)
 		return
 	}
-	n, err := rc.store.Update(r.Context(), col.Name, filter, rec)
+	err = rc.store.Tx(r.Context(), func(tx *store.Tx) error {
+		existing, err := selectOne(r.Context(), tx.Store, col.Name, filter)
+		if err != nil {
+			return err
+		}
+		merged := maps.Clone(existing)
+		maps.Copy(merged, rec)
+		if err := rc.hooks.run(BeforeUpdate, col.Name, c.inTx(tx), &merged); err != nil {
+			return hookError{err}
+		}
+		changes := store.Record{}
+		for k, v := range merged {
+			if old, ok := existing[k]; k != "id" && (!ok || !reflect.DeepEqual(old, v)) {
+				changes[k] = v
+			}
+		}
+		_, err = tx.Update(r.Context(), col.Name, store.Eq("id", id), changes)
+		return err
+	})
 	if err != nil {
-		writeStoreError(w, err)
+		writeWriteError(w, err)
 		return
 	}
-	if n == 0 {
-		writeError(w, http.StatusNotFound, "not found")
+	row, err := selectOne(r.Context(), rc.store, col.Name, store.Eq("id", id))
+	if err != nil {
+		serverError(w, err)
 		return
 	}
-	rows, err := rc.store.Select(r.Context(), col.Name, store.Query{Filter: store.Eq("id", id), Limit: 1})
-	if err != nil || len(rows) == 0 {
-		serverError(w, errors.Join(err, errors.New("updated record vanished")))
-		return
-	}
-	writeJSON(w, http.StatusOK, col.Public(rows[0]))
+	rc.afterHooks(AfterUpdate, col.Name, c, row)
+	writeJSON(w, http.StatusOK, col.Public(row))
 }
 
 func (rc *Records) remove(w http.ResponseWriter, r *http.Request) {
@@ -168,16 +195,56 @@ func (rc *Records) remove(w http.ResponseWriter, r *http.Request) {
 		denied(w, c)
 		return
 	}
-	n, err := rc.store.Delete(r.Context(), col.Name, filter)
+	var row store.Record
+	err := rc.store.Tx(r.Context(), func(tx *store.Tx) error {
+		var err error
+		if row, err = selectOne(r.Context(), tx.Store, col.Name, filter); err != nil {
+			return err
+		}
+		if err := rc.hooks.run(BeforeDelete, col.Name, c.inTx(tx), &row); err != nil {
+			return hookError{err}
+		}
+		_, err = tx.Delete(r.Context(), col.Name, store.Eq("id", row.String("id")))
+		return err
+	})
 	if err != nil {
-		serverError(w, err)
+		writeWriteError(w, err)
 		return
 	}
-	if n == 0 {
-		writeError(w, http.StatusNotFound, "not found")
-		return
-	}
+	rc.afterHooks(AfterDelete, col.Name, c, row)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+var errNotFound = errors.New("not found")
+
+func selectOne(ctx context.Context, s *store.Store, table string, f store.Filter) (store.Record, error) {
+	rows, err := s.Select(ctx, table, store.Query{Filter: f, Limit: 1})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, errNotFound
+	}
+	return rows[0], nil
+}
+
+// afterHooks runs after the transaction committed: a failing hook is logged and changes nothing.
+func (rc *Records) afterHooks(ev Event, collection string, c *Ctx, rec store.Record) {
+	if err := rc.hooks.run(ev, collection, c, &rec); err != nil {
+		log.Printf("api: %s hook on %s: %v", ev, collection, err)
+	}
+}
+
+func writeWriteError(w http.ResponseWriter, err error) {
+	var he hookError
+	switch {
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, "not found")
+	case errors.As(err, &he):
+		writeError(w, http.StatusBadRequest, he.Error())
+	default:
+		writeStoreError(w, err)
+	}
 }
 
 func (rc *Records) target(w http.ResponseWriter, r *http.Request) (*schema.Collection, *Ctx, bool) {

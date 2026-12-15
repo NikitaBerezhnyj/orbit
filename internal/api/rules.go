@@ -93,3 +93,10 @@ func (r *Rules) AllowCreate(collection string, c *Ctx) bool {
 	rule := r.creates[collection]
 	return rule != nil && rule(c)
 }
+
+// inTx returns a copy of c whose DB runs inside tx.
+func (c *Ctx) inTx(tx *store.Tx) *Ctx {
+	cc := *c
+	cc.DB = tx.Store
+	return &cc
+}

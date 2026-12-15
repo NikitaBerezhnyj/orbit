@@ -20,6 +20,10 @@ type env struct {
 }
 
 func newEnv(t *testing.T, setup func(*Rules)) *env {
+	return newEnvHooks(t, setup, func(*Hooks) {})
+}
+
+func newEnvHooks(t *testing.T, setup func(*Rules), setupHooks func(*Hooks)) *env {
 	t.Helper()
 	ctx := context.Background()
 	s, err := store.Open(":memory:")
@@ -54,9 +58,11 @@ func newEnv(t *testing.T, setup func(*Rules)) *env {
 	}
 	rules := NewRules()
 	setup(rules)
+	hooks := NewHooks()
+	setupHooks(hooks)
 	mux := http.NewServeMux()
 	svc.Routes(mux)
-	NewRecords(s, rules, users, posts).Routes(mux)
+	NewRecords(s, rules, hooks, users, posts).Routes(mux)
 	return &env{t: t, handler: svc.Middleware(mux)}
 }
 
