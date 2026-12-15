@@ -9,12 +9,15 @@ import (
 	"syscall"
 )
 
+var version = "dev"
+
 const usage = `usage: orbit <command>
 
   init <module> [dir]  scaffold a new project
   dev                  rebuild and restart the project on change
   start                build and run the project
-  migrate [flags]      build the project and run its migrations`
+  migrate [flags]      build the project and run its migrations
+  version              print the orbit version`
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -53,6 +56,9 @@ func run(ctx context.Context, args []string) error {
 		return devProject(ctx, ".")
 	case "migrate":
 		return runProject(ctx, ".", append([]string{"migrate"}, args[1:]...))
+	case "version":
+		fmt.Println(version)
+		return nil
 	default:
 		return fmt.Errorf("unknown command %q\n%s", args[0], usage)
 	}
