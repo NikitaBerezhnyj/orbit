@@ -1,6 +1,8 @@
 package orbit
 
 import (
+	"errors"
+
 	"github.com/NikitaBerezhnyj/orbit/internal/api"
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
 )
@@ -33,5 +35,5 @@ func (a *App) validateRules() error {
 	for _, c := range a.collections {
 		names = append(names, c.Name)
 	}
-	return a.rules.Validate(names)
+	return errors.Join(a.rules.Validate(names), a.hooks.Validate(names))
 }
