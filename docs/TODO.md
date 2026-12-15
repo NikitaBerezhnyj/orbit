@@ -56,7 +56,7 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
   - Do: `App.BeforeCreate/AfterCreate/BeforeUpdate/AfterUpdate/BeforeDelete/AfterDelete(collection, func(*Ctx, *Record) error)`. Multiple hooks per event run in registration order. A before-hook may modify the record; its error aborts with 400 and the message. An after-hook error is logged and does not roll back. Run create/update/delete and their before-hooks in one transaction.
   - Done when: tests cover mutation in BeforeCreate (e.g. setting `owner_id`), abort on error with nothing written, after-hook error not failing the request, and hook order.
   - Check: `go test ./internal/api/...`
-- [ ] feat: add custom routes with database access
+- [x] feat: add custom routes with database access
   - Do: `orbit.CtxFrom(r *http.Request) *Ctx` for handlers registered with `App.Handle`, so they get the current user. `Ctx.DB` exposes the store operations (Find, Insert, Update, Delete, Count with Filters) and `Raw() *sql.DB` for raw SQL. Custom routes do not bypass auth resolution but make their own authorization decisions.
   - Done when: a test registers a custom handler that reads the user and queries a collection through `Ctx.DB`.
   - Check: `go build ./... && go vet ./... && go test ./...`

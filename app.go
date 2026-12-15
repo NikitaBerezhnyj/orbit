@@ -102,10 +102,11 @@ func (a *App) HandleFunc(pattern string, h http.HandlerFunc) {
 
 // Handler returns the root handler, including request logging.
 func (a *App) Handler() http.Handler {
+	h := a.withCtx(a.mux)
 	if a.auth != nil {
-		return logRequests(a.auth.Middleware(a.mux))
+		h = a.auth.Middleware(h)
 	}
-	return logRequests(a.mux)
+	return logRequests(h)
 }
 
 // Run dispatches the command in os.Args[1]: "serve" (the default) or "migrate".

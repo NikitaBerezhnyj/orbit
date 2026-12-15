@@ -45,6 +45,9 @@ func Open(path string) (*Store, error) {
 
 func (s *Store) Close() error { return s.root.Close() }
 
+// Raw returns the underlying connection pool for raw SQL.
+func (s *Store) Raw() *sql.DB { return s.root }
+
 func (s *Store) Exec(ctx context.Context, query string, args ...any) error {
 	_, err := s.db.ExecContext(ctx, query, args...)
 	return err
