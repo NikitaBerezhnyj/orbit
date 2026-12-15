@@ -18,15 +18,15 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## feat: storage and schema
 
-- [ ] feat: add the SQLite store with a query builder and filters
+- [x] feat: add the SQLite store with a query builder and filters
   - Do: `internal/store` opens SQLite with `modernc.org/sqlite` (WAL, foreign keys on, busy timeout). Add `Record` (map with typed getters `String`, `Int`, `Float`, `Bool`, `Time`), a `Filter` tree (`Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte`, `In`, `And`, `Or`, plus match-all and match-none) compiled to parameterised SQL, and Select (filter, sort, limit, offset), Insert, Update, Delete, Count. Identifiers are validated against a strict pattern and never interpolated from input. Re-export `Filter` constructors from package `orbit` (`orbit.Eq`, `orbit.And`, ...).
   - Done when: tests with in-memory SQLite cover every operator, And/Or nesting, sorting, pagination and an injection attempt through a field name and a value.
   - Check: `go test ./internal/store/...`
-- [ ] feat: add the collection schema builder
+- [x] feat: add the collection schema builder
   - Do: public `orbit.Fields`, field constructors `String()`, `Int()`, `Float()`, `Bool()`, `Time()`, `Password()` with `.Required()`, `.Unique()`, `.Default(v)`; `App.Collection(name, fields)`. `internal/schema` holds the model, adds `id` (generated text), `created_at`, `updated_at`, validates names, validates and coerces JSON input into a `Record`, and produces `CREATE TABLE` SQL. Password fields store an argon2id hash and are never returned in output.
   - Done when: tests cover required, unique, default, wrong types, unknown fields rejected, and password hashing and omission.
   - Check: `go test ./internal/schema/...`
-- [ ] feat: add schema migrations with destructive-change protection
+- [x] feat: add schema migrations with destructive-change protection
   - Do: diff the declared collections against the actual database (`PRAGMA table_info`, index list). Safe changes (new collection, new field, new index) apply automatically on `serve` and `migrate`. Destructive changes (drop collection or field, rename, incompatible type change, unique added to existing data that violates it) are detected and listed, never applied silently. Add the `migrate` command to `App.Run()`: interactive terminal prints the destructive steps and asks confirm/cancel; `--allow-destructive` applies without asking; no terminal and no flag exits non-zero with an error naming the flag and never reads from stdin. `serve` applies safe changes and refuses to start while destructive ones are pending, pointing to `orbit migrate`. Keep a record of applied migrations in an `_orbit_migrations` table. SQLite cannot alter some things in place: rebuild the table (create new, copy, drop, rename) in a transaction.
   - Done when: tests cover safe auto-apply, each destructive kind detected, flag path, non-interactive failure, confirm and cancel paths (inject the prompt as a function), and that data survives a table rebuild.
   - Check: `go test ./internal/schema/...`

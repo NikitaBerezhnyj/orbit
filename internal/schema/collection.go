@@ -1,0 +1,192 @@
+package schema
+
+import (
+	"crypto/rand"
+	"encoding/base32"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/NikitaBerezhnyj/orbit/internal/store"
+)
+
+// Fields maps field names to their definitions.
+type Fields map[string]*Field
+
+var (
+	namePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+	reserved    = map[string]bool{"id": true, "created_at": true, "updated_at": true}
+	idEncoding  = base32.StdEncoding.WithPadding(base32.NoPadding)
+)
+
+// Collection is a validated collection declaration. Orbit adds id, created_at
+// and updated_at to the declared fields.
+type Collection struct {
+	Name   string
+	Fields Fields
+	names  []string
+}
+
+// ValidationError maps field names to what is wrong with their input.
+type ValidationError map[string]string
+
+func (e ValidationError) Error() string {
+	keys := make([]string, 0, len(e))
+	for k := range e {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = k + " " + e[k]
+	}
+	return strings.Join(parts, "; ")
+}
+
+// New validates a collection declaration.
+func New(name string, fields Fields) (*Collection, error) {
+	if !namePattern.MatchString(name) {
+		return nil, fmt.Errorf("schema: invalid collection name %q: use lowercase letters, digits and underscores, starting with a letter", name)
+	}
+	c := &Collection{Name: name, Fields: fields}
+	for n, f := range fields {
+		switch {
+		case f == nil:
+			return nil, fmt.Errorf("schema: field %q of %q is nil", n, name)
+		case !namePattern.MatchString(n):
+			return nil, fmt.Errorf("schema: invalid field name %q in %q: use lowercase letters, digits and underscores, starting with a letter", n, name)
+		case reserved[n]:
+			return nil, fmt.Errorf("schema: field name %q in %q is reserved", n, name)
+		}
+		if f.def != nil {
+			if f.kind == kindPassword {
+				return nil, fmt.Errorf("schema: password field %q of %q cannot have a default", n, name)
+			}
+			d, err := f.coerce(f.def)
+			if err != nil {
+				return nil, fmt.Errorf("schema: default of %q in %q %v", n, name, err)
+			}
+			f.def = d
+		}
+		c.names = append(c.names, n)
+	}
+	sort.Strings(c.names)
+	return c, nil
+}
+
+// CreateSQL returns the CREATE TABLE statement for the collection.
+func (c *Collection) CreateSQL() string { return c.createSQL(c.Name) }
+
+func (c *Collection) createSQL(table string) string {
+	cols := []string{`"id" TEXT PRIMARY KEY`}
+	for _, n := range c.names {
+		f := c.Fields[n]
+		col := `"` + n + `" ` + f.sqlType()
+		if f.required {
+			col += " NOT NULL"
+		}
+		if f.unique {
+			col += " UNIQUE"
+		}
+		cols = append(cols, col)
+	}
+	cols = append(cols, `"created_at" TEXT NOT NULL`, `"updated_at" TEXT NOT NULL`)
+	return fmt.Sprintf("CREATE TABLE %q (\n  %s\n)", table, strings.Join(cols, ",\n  "))
+}
+
+// ForCreate validates input for a new record: defaults are applied, required
+// fields are checked, passwords are hashed, and id and timestamps are generated.
+func (c *Collection) ForCreate(in map[string]any) (store.Record, error) {
+	rec, err := c.build(in, true)
+	if err != nil {
+		return nil, err
+	}
+	id := make([]byte, 10)
+	if _, err := rand.Read(id); err != nil {
+		return nil, err
+	}
+	now := formatTime(time.Now())
+	rec["id"] = strings.ToLower(idEncoding.EncodeToString(id))
+	rec["created_at"] = now
+	rec["updated_at"] = now
+	return rec, nil
+}
+
+// ForUpdate validates a partial change: only the given fields are returned,
+// plus a fresh updated_at.
+func (c *Collection) ForUpdate(in map[string]any) (store.Record, error) {
+	rec, err := c.build(in, false)
+	if err != nil {
+		return nil, err
+	}
+	rec["updated_at"] = formatTime(time.Now())
+	return rec, nil
+}
+
+func (c *Collection) build(in map[string]any, create bool) (store.Record, error) {
+	errs := ValidationError{}
+	for k := range in {
+		if c.Fields[k] == nil {
+			errs[k] = "is not a known field"
+		}
+	}
+	rec := store.Record{}
+	for _, n := range c.names {
+		f := c.Fields[n]
+		v, given := in[n]
+		if v == nil {
+			given = false
+		}
+		if !given {
+			switch {
+			case create && f.def != nil:
+				rec[n] = f.def
+			case create && f.required:
+				errs[n] = "is required"
+			case create:
+				rec[n] = nil
+			case in[n] == nil && has(in, n):
+				if f.required {
+					errs[n] = "is required"
+				} else {
+					rec[n] = nil
+				}
+			}
+			continue
+		}
+		cv, err := f.coerce(v)
+		if err != nil {
+			errs[n] = err.Error()
+			continue
+		}
+		if s, ok := cv.(string); ok && s == "" && f.required {
+			errs[n] = "is required"
+			continue
+		}
+		if f.kind == kindPassword {
+			if cv, err = HashPassword(cv.(string)); err != nil {
+				return nil, err
+			}
+		}
+		rec[n] = cv
+	}
+	if len(errs) > 0 {
+		return nil, errs
+	}
+	return rec, nil
+}
+
+func has(m map[string]any, k string) bool { _, ok := m[k]; return ok }
+
+// Public returns a copy of rec without password fields, for API output.
+func (c *Collection) Public(rec store.Record) store.Record {
+	out := make(store.Record, len(rec))
+	for k, v := range rec {
+		if f := c.Fields[k]; f == nil || f.kind != kindPassword {
+			out[k] = v
+		}
+	}
+	return out
+}

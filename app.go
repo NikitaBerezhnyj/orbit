@@ -10,12 +10,18 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/NikitaBerezhnyj/orbit/internal/schema"
+	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
 
 // App is an Orbit application: configuration plus the HTTP routes it serves.
 type App struct {
 	cfg config
 	mux *http.ServeMux
+
+	collections []*schema.Collection
+	store       *store.Store
 }
 
 // New builds an App from .env and the environment.
@@ -39,6 +45,21 @@ func newApp(cfg config) (*App, error) {
 	return a, nil
 }
 
+// Collection declares a collection. It panics on an invalid or duplicate
+// declaration, like http.ServeMux does for a bad pattern.
+func (a *App) Collection(name string, fields Fields) {
+	c, err := schema.New(name, fields)
+	if err != nil {
+		panic(err)
+	}
+	for _, other := range a.collections {
+		if other.Name == name {
+			panic(fmt.Sprintf("orbit: collection %q declared twice", name))
+		}
+	}
+	a.collections = append(a.collections, c)
+}
+
 // Handle registers a handler for a net/http method pattern such as "GET /api/x".
 func (a *App) Handle(pattern string, h http.Handler) {
 	a.mux.Handle(pattern, h)
@@ -54,21 +75,34 @@ func (a *App) Handler() http.Handler {
 	return logRequests(a.mux)
 }
 
-// Run dispatches the command in os.Args[1]; "serve" is the default.
+// Run dispatches the command in os.Args[1]: "serve" (the default) or "migrate".
 func (a *App) Run() error {
-	cmd := "serve"
+	cmd, args := "serve", []string(nil)
 	if len(os.Args) > 1 {
-		cmd = os.Args[1]
+		cmd, args = os.Args[1], os.Args[2:]
 	}
 	switch cmd {
 	case "serve":
 		return a.serve()
+	case "migrate":
+		return a.migrate(args, os.Stdin, os.Stdout)
 	default:
 		return fmt.Errorf("orbit: unknown command %q", cmd)
 	}
 }
 
 func (a *App) serve() error {
+	if err := a.openStore(); err != nil {
+		return err
+	}
+	defer a.store.Close()
+	pending, err := schema.Sync(context.Background(), a.store, a.collections)
+	if err != nil {
+		return err
+	}
+	if steps := pending.Steps(); len(steps) > 0 {
+		return fmt.Errorf("orbit: destructive migrations are pending, run `orbit migrate` to review and apply them:\n%s", schema.FormatSteps(steps))
+	}
 	srv := &http.Server{
 		Addr:              ":" + a.cfg.Port,
 		Handler:           a.Handler(),
