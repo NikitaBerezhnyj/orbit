@@ -17,14 +17,20 @@ import (
 // PostgreSQL fails the test instead of skipping it.
 func Each(t *testing.T, fn func(t *testing.T, s *store.Store)) {
 	t.Helper()
-	t.Run("sqlite", func(t *testing.T) {
-		s, err := store.Open("sqlite::memory:")
+	EachURL(t, func(t *testing.T, dbURL string) {
+		s, err := store.Open(dbURL)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { s.Close() })
 		fn(t, s)
 	})
+}
+
+// EachURL is Each for tests that open the database themselves from a DB_URL.
+func EachURL(t *testing.T, fn func(t *testing.T, dbURL string)) {
+	t.Helper()
+	t.Run("sqlite", func(t *testing.T) { fn(t, "sqlite::memory:") })
 	t.Run("postgres", func(t *testing.T) {
 		base := os.Getenv("ORBIT_TEST_PG_URL")
 		if base == "" {
@@ -33,11 +39,11 @@ func Each(t *testing.T, fn func(t *testing.T, s *store.Store)) {
 			}
 			t.Skip("ORBIT_TEST_PG_URL is not set")
 		}
-		fn(t, postgres(t, base))
+		fn(t, postgresURL(t, base))
 	})
 }
 
-func postgres(t *testing.T, base string) *store.Store {
+func postgresURL(t *testing.T, base string) string {
 	t.Helper()
 	admin, err := store.Open(base)
 	if err != nil {
@@ -63,10 +69,5 @@ func postgres(t *testing.T, base string) *store.Store {
 	q := u.Query()
 	q.Set("search_path", schema)
 	u.RawQuery = q.Encode()
-	s, err := store.Open(u.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s
+	return u.String()
 }
