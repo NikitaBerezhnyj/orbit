@@ -44,8 +44,10 @@ func (f *Field) Default(v any) *Field { f.def = v; return f }
 
 func (f *Field) columnType() store.ColumnType {
 	switch f.kind {
-	case kindInt, kindBool:
+	case kindInt:
 		return store.Integer
+	case kindBool:
+		return store.Bool
 	case kindFloat:
 		return store.Real
 	}

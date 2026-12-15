@@ -40,7 +40,19 @@ func quote(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`
 
 func (sqliteDialect) Rebind(query string) string { return query }
 
-func (sqliteDialect) TypeSQL(t ColumnType) string { return string(t) }
+func (sqliteDialect) Name() string { return "sqlite" }
+
+func (sqliteDialect) TypeSQL(t ColumnType) string {
+	switch t {
+	case Bool:
+		return "INTEGER"
+	case AutoKey:
+		return "INTEGER PRIMARY KEY AUTOINCREMENT"
+	}
+	return string(t)
+}
+
+func (sqliteDialect) Alter(string, []AlterOp) ([]Stmt, bool) { return nil, false }
 
 func (sqliteDialect) Tables(ctx context.Context, s *Store) ([]string, error) {
 	rows, err := s.Rows(ctx, "SELECT name FROM sqlite_master WHERE type = 'table'")

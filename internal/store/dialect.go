@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 )
 
@@ -14,6 +13,9 @@ const (
 	Integer ColumnType = "INTEGER"
 	Real    ColumnType = "REAL"
 	Text    ColumnType = "TEXT"
+	Bool    ColumnType = "BOOLEAN"
+	// AutoKey is an auto-incrementing integer primary key.
+	AutoKey ColumnType = "AUTOKEY"
 )
 
 // ErrorKind classifies a database error.
@@ -50,14 +52,44 @@ type Rebuild struct {
 	Dedupe    []string
 }
 
+// AlterKind is the kind of an AlterOp.
+type AlterKind int
+
+const (
+	AddColumn AlterKind = iota
+	SetType
+	SetRequired
+	SetOptional
+	AddUnique
+	DropUnique
+	DropColumn
+)
+
+// AlterOp is one in-place change to a column. Type is the target type and From
+// the current one (SetType); Default fills existing rows (AddColumn,
+// SetRequired); Required and Unique are the constraints of an added column;
+// Dedupe deletes later rows with duplicate values before AddUnique.
+type AlterOp struct {
+	Kind             AlterKind
+	Column           string
+	Type, From       ColumnType
+	Default          any
+	Required, Unique bool
+	Dedupe           bool
+}
+
 // Dialect hides what differs between databases.
 type Dialect interface {
+	Name() string
 	// Rebind turns "?" placeholders into the database's own.
 	Rebind(query string) string
 	TypeSQL(ColumnType) string
 	Tables(ctx context.Context, s *Store) ([]string, error)
 	Columns(ctx context.Context, s *Store, table string) (map[string]Column, error)
 	AddColumn(table, column string, t ColumnType) Stmt
+	// Alter returns statements applying ops to table in place, or false when the
+	// database cannot and the table must be rebuilt.
+	Alter(table string, ops []AlterOp) ([]Stmt, bool)
 	RebuildTable(Rebuild) []Stmt
 	Classify(err error) ErrorKind
 }
@@ -75,7 +107,7 @@ func Open(url string) (*Store, error) {
 	case strings.HasPrefix(url, "sqlite:"):
 		return openSQLite(strings.TrimPrefix(url, "sqlite:"))
 	case strings.HasPrefix(url, "postgres://"), strings.HasPrefix(url, "postgresql://"):
-		return nil, fmt.Errorf("store: PostgreSQL is not supported yet")
+		return openPostgres(url)
 	}
 	return nil, errors.New("store: unsupported DB_URL: use sqlite:<path>, sqlite::memory:, postgres://... or postgresql://...")
 }

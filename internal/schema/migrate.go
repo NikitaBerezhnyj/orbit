@@ -44,12 +44,13 @@ func (p Pending) Steps() []Step {
 func (p Pending) Apply(ctx context.Context, s *store.Store) error {
 	for _, ch := range p.changes {
 		err := s.Tx(ctx, func(tx *store.Tx) error {
+			d := s.Dialect()
 			err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS _orbit_migrations (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id `+d.TypeSQL(store.AutoKey)+`,
   applied_at TEXT NOT NULL,
   collection TEXT NOT NULL,
   description TEXT NOT NULL,
-  destructive INTEGER NOT NULL
+  destructive `+d.TypeSQL(store.Bool)+` NOT NULL
 )`)
 			for _, st := range ch.stmts {
 				if err != nil {
@@ -212,6 +213,7 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 		selects []string
 		args    []any
 		dedupe  []string
+		ops     []store.AlterOp
 	)
 	step := func(destructive bool, format string, a ...any) {
 		ch.steps = append(ch.steps, Step{Collection: c.Name, Description: fmt.Sprintf(format, a...), Destructive: destructive})
@@ -238,6 +240,7 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 				return change{}, fmt.Errorf("schema: cannot add required field %q to %q: the table has rows and the field has no default", n, c.Name)
 			}
 			step(false, "add field %s.%s", c.Name, n)
+			ops = append(ops, store.AlterOp{Kind: store.AddColumn, Column: n, Type: f.columnType(), Default: f.def, Required: f.required, Unique: f.unique})
 			if f.required || f.unique {
 				rebuild = true
 			} else {
@@ -251,11 +254,12 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 			continue
 		}
 		expr := qn
-		if want := f.columnType(); h.Type != want {
+		if want := f.columnType(); s.Dialect().TypeSQL(h.Type) != s.Dialect().TypeSQL(want) {
 			expr = fmt.Sprintf("CAST(%s AS %s)", qn, s.Dialect().TypeSQL(want))
 			compatible := (h.Type == store.Integer && want == store.Real) || want == store.Text
 			step(!compatible, "change type of %s.%s from %s to %s", c.Name, n, h.Type, want)
 			rebuild = true
+			ops = append(ops, store.AlterOp{Kind: store.SetType, Column: n, Type: want, From: h.Type})
 		}
 		if f.required && !h.NotNull {
 			nulls, err := count(fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE %s IS NULL", quote(c.Name), qn))
@@ -270,10 +274,12 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 				args = append(args, f.def)
 			}
 			step(false, "make %s.%s required", c.Name, n)
+			ops = append(ops, store.AlterOp{Kind: store.SetRequired, Column: n, Default: f.def})
 			rebuild = true
 		}
 		if !f.required && h.NotNull {
 			step(false, "make %s.%s optional", c.Name, n)
+			ops = append(ops, store.AlterOp{Kind: store.SetOptional, Column: n})
 			rebuild = true
 		}
 		if f.unique && !h.Unique {
@@ -288,9 +294,11 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 				step(false, "add unique to %s.%s", c.Name, n)
 			}
 			rebuild = true
+			ops = append(ops, store.AlterOp{Kind: store.AddUnique, Column: n, Dedupe: dupes > 0})
 		}
 		if !f.unique && h.Unique {
 			step(false, "remove unique from %s.%s", c.Name, n)
+			ops = append(ops, store.AlterOp{Kind: store.DropUnique, Column: n})
 			rebuild = true
 		}
 		selects = append(selects, expr)
@@ -298,11 +306,15 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 	for n := range have {
 		if c.Fields[n] == nil && !reserved[n] {
 			step(true, "drop field %s.%s and its data", c.Name, n)
+			ops = append(ops, store.AlterOp{Kind: store.DropColumn, Column: n})
 			rebuild = true
 		}
 	}
+	inPlace, native := s.Dialect().Alter(c.Name, ops)
 	switch {
 	case len(ch.steps) == 0:
+	case native:
+		ch.stmts = inPlace
 	case !rebuild:
 		for _, n := range added {
 			ch.stmts = append(ch.stmts, s.Dialect().AddColumn(c.Name, n, c.Fields[n].columnType()))
