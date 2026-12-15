@@ -62,7 +62,7 @@ func (c client) register(email string) (token, id string) {
 
 func TestBlogRules(t *testing.T) {
 	t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
-	t.Setenv("DB_PATH", ":memory:")
+	t.Setenv("DB_URL", "sqlite::memory:")
 	app, err := orbit.New()
 	if err != nil {
 		t.Fatal(err)

@@ -12,7 +12,7 @@ import (
 const testSecret = "0123456789abcdef0123456789abcdef"
 
 func TestHealth(t *testing.T) {
-	app, err := newApp(config{Port: "0", DBPath: ":memory:", JWTSecret: testSecret, Env: "development"})
+	app, err := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret, Env: "development"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestJWTSecretValidation(t *testing.T) {
 }
 
 func TestCollectionPanicsOnInvalidDeclaration(t *testing.T) {
-	a, err := newApp(config{Port: "0", DBPath: ":memory:", JWTSecret: strings.Repeat("s", 32)})
+	a, err := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: strings.Repeat("s", 32)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestCollectionPanicsOnInvalidDeclaration(t *testing.T) {
 
 func TestServeRefusesPendingDestructiveMigration(t *testing.T) {
 	path := t.TempDir() + "/orbit.db"
-	app, _ := newApp(config{Port: "0", DBPath: path, JWTSecret: testSecret})
+	app, _ := newApp(config{Port: "0", DBURL: "sqlite:" + path, JWTSecret: testSecret})
 	app.Roles(Role("user"))
 	app.DefaultRole(Role("user"))
 	app.Collection("posts", Fields{"title": String(), "body": String()})
@@ -75,7 +75,7 @@ func TestServeRefusesPendingDestructiveMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	app, _ = newApp(config{Port: "0", DBPath: path, JWTSecret: testSecret})
+	app, _ = newApp(config{Port: "0", DBURL: "sqlite:" + path, JWTSecret: testSecret})
 	app.Roles(Role("user"))
 	app.DefaultRole(Role("user"))
 	app.Collection("posts", Fields{"title": String()})
@@ -93,7 +93,7 @@ func TestServeRefusesPendingDestructiveMigration(t *testing.T) {
 }
 
 func TestStartupRoleErrors(t *testing.T) {
-	app, _ := newApp(config{Port: "0", DBPath: ":memory:", JWTSecret: testSecret})
+	app, _ := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret})
 	if err := app.openStore(); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestStartupRoleErrors(t *testing.T) {
 }
 
 func TestServeRejectsRulesForUnknownCollection(t *testing.T) {
-	app, _ := newApp(config{Port: "0", DBPath: ":memory:", JWTSecret: testSecret})
+	app, _ := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret})
 	app.Collection("posts", Fields{"title": String()})
 	app.Read("posts", func(*Ctx) Filter { return Allow() })
 	if err := app.validateRules(); err != nil {

@@ -1,4 +1,4 @@
 PORT=8080
-DB_PATH=./orbit.db
+DB_URL=sqlite:./orbit.db
 JWT_SECRET={{.Secret}}
 ENV=development
