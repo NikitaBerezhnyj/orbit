@@ -13,6 +13,7 @@ import (
 
 	"github.com/NikitaBerezhnyj/orbit/internal/api"
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
+	"github.com/NikitaBerezhnyj/orbit/internal/ratelimit"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
@@ -30,6 +31,8 @@ type App struct {
 	store       *store.Store
 	auth        *auth.Service
 	mailer      Mailer
+	rateN       int
+	rateEvery   time.Duration
 }
 
 // New builds an App from .env and the environment.
@@ -45,7 +48,7 @@ func newApp(cfg config) (*App, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	a := &App{cfg: cfg, mux: http.NewServeMux(), rules: api.NewRules(), hooks: api.NewHooks()}
+	a := &App{cfg: cfg, mux: http.NewServeMux(), rules: api.NewRules(), hooks: api.NewHooks(), rateN: 10, rateEvery: time.Minute}
 	a.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"status":"ok"}`)
@@ -104,11 +107,20 @@ func (a *App) HandleFunc(pattern string, h http.HandlerFunc) {
 	a.mux.HandleFunc(pattern, h)
 }
 
-// Handler returns the root handler, including request logging.
+// RateLimit sets how many requests per period a client IP may make to each
+// /api/auth/* route (default 10 per minute). n <= 0 disables the limit.
+func (a *App) RateLimit(n int, per time.Duration) {
+	a.rateN, a.rateEvery = n, per
+}
+
+// Handler returns the root handler, including rate limiting and request logging.
 func (a *App) Handler() http.Handler {
 	h := a.withCtx(a.mux)
 	if a.auth != nil {
 		h = a.auth.Middleware(h)
+	}
+	if a.rateN > 0 && a.rateEvery > 0 {
+		h = ratelimit.New(a.rateN, a.rateEvery, a.cfg.TrustProxy).Middleware("/api/auth/", h)
 	}
 	return logRequests(h)
 }

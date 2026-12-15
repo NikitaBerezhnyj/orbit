@@ -11,12 +11,13 @@ import (
 const minSecretLen = 32
 
 type config struct {
-	Port      string
-	DBURL     string
-	JWTSecret string
-	Env       string
-	AppURL    string
-	SMTP      mail.Config
+	Port       string
+	DBURL      string
+	JWTSecret  string
+	Env        string
+	AppURL     string
+	TrustProxy bool
+	SMTP       mail.Config
 }
 
 func loadConfig() (config, error) {
@@ -36,6 +37,7 @@ func loadConfig() (config, error) {
 			From: os.Getenv("SMTP_FROM"),
 		},
 	}
+	cfg.TrustProxy = os.Getenv("TRUST_PROXY") == "true"
 	cfg.AppURL = getenv("APP_URL", "http://localhost:"+cfg.Port)
 	return cfg, cfg.validate()
 }
