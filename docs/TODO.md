@@ -152,7 +152,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## chore: postgresql deployment and ci
 
-- [ ] chore: add PostgreSQL to the scaffold and to CI
+- [x] chore: add PostgreSQL to the scaffold and to CI
   - Do: the scaffolded `docker-compose.yaml` gets a `postgres` profile (database service with healthcheck and volume, app `DB_URL` example), `.env.example` shows both `DB_URL` forms. `.github/workflows/release.yml` `check` job gets a `postgres:16-alpine` service container and sets `ORBIT_TEST_PG_URL` and `ORBIT_REQUIRE_PG=1`. Make sure the scaffold test still passes.
   - Done when: the scaffold output contains the profile, the workflow runs the suites against PostgreSQL.
   - Check: `go test ./cmd/orbit/...`
