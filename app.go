@@ -29,6 +29,7 @@ type App struct {
 	hooks       *api.Hooks
 	store       *store.Store
 	auth        *auth.Service
+	mailer      Mailer
 }
 
 // New builds an App from .env and the environment.
@@ -153,6 +154,7 @@ func (a *App) Start(ctx context.Context) (stop func() error, err error) {
 	if err := a.startAuth(ctx); err != nil {
 		return nil, err
 	}
+	a.startMailer()
 	return a.store.Close, nil
 }
 

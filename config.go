@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 
+	"github.com/NikitaBerezhnyj/orbit/internal/mail"
 	"github.com/joho/godotenv"
 )
 
@@ -14,6 +15,7 @@ type config struct {
 	DBURL     string
 	JWTSecret string
 	Env       string
+	SMTP      mail.Config
 }
 
 func loadConfig() (config, error) {
@@ -25,6 +27,13 @@ func loadConfig() (config, error) {
 		DBURL:     getenv("DB_URL", "sqlite:./orbit.db"),
 		JWTSecret: os.Getenv("JWT_SECRET"),
 		Env:       getenv("ENV", "development"),
+		SMTP: mail.Config{
+			Host: os.Getenv("SMTP_HOST"),
+			Port: os.Getenv("SMTP_PORT"),
+			User: os.Getenv("SMTP_USER"),
+			Pass: os.Getenv("SMTP_PASS"),
+			From: os.Getenv("SMTP_FROM"),
+		},
 	}
 	return cfg, cfg.validate()
 }
