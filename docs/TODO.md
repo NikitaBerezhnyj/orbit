@@ -22,7 +22,7 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
   - Do: `internal/store` opens SQLite with `modernc.org/sqlite` (WAL, foreign keys on, busy timeout). Add `Record` (map with typed getters `String`, `Int`, `Float`, `Bool`, `Time`), a `Filter` tree (`Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte`, `In`, `And`, `Or`, plus match-all and match-none) compiled to parameterised SQL, and Select (filter, sort, limit, offset), Insert, Update, Delete, Count. Identifiers are validated against a strict pattern and never interpolated from input. Re-export `Filter` constructors from package `orbit` (`orbit.Eq`, `orbit.And`, ...).
   - Done when: tests with in-memory SQLite cover every operator, And/Or nesting, sorting, pagination and an injection attempt through a field name and a value.
   - Check: `go test ./internal/store/...`
-- [ ] feat: add the collection schema builder
+- [x] feat: add the collection schema builder
   - Do: public `orbit.Fields`, field constructors `String()`, `Int()`, `Float()`, `Bool()`, `Time()`, `Password()` with `.Required()`, `.Unique()`, `.Default(v)`; `App.Collection(name, fields)`. `internal/schema` holds the model, adds `id` (generated text), `created_at`, `updated_at`, validates names, validates and coerces JSON input into a `Record`, and produces `CREATE TABLE` SQL. Password fields store an argon2id hash and are never returned in output.
   - Done when: tests cover required, unique, default, wrong types, unknown fields rejected, and password hashing and omission.
   - Check: `go test ./internal/schema/...`
