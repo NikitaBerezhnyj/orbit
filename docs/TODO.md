@@ -123,7 +123,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: relations
 
-- [ ] feat: add relation fields with foreign keys
+- [x] feat: add relation fields with foreign keys
   - Do: `orbit.Relation("collection")` with `.Required()` and `.OnDelete(orbit.Cascade | orbit.SetNull | orbit.Restrict)` (default Restrict; `SetNull` on a required relation is a declaration error). Real `FOREIGN KEY` on both dialects, a self-reference is allowed, other cycles are an error at declaration. Migrations create collections in dependency order, treat adding or changing a relation like other schema changes (adding a required relation to a non-empty collection is destructive), and make `users.role_id` a real foreign key to the roles table. CRUD maps a missing target to 400 and a Restrict violation to 409. Convert `posts.owner_id` in `examples/blog` to a relation to `users`. No joins, no expand.
   - Done when: tests cover each delete policy, missing target, order of creation, cycle rejection, migration of an existing table, on both databases.
   - Check: `go test ./internal/schema/... ./internal/api/... ./examples/...`
