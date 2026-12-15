@@ -20,16 +20,11 @@ type Step struct {
 // ErrCancelled is returned by Migrate when the user declines destructive steps.
 var ErrCancelled = errors.New("migration cancelled")
 
-type stmt struct {
-	sql  string
-	args []any
-}
-
 // change is everything needed for one collection. It is applied atomically, so
 // one destructive step holds back the whole collection.
 type change struct {
 	steps       []Step
-	stmts       []stmt
+	stmts       []store.Stmt
 	destructive bool
 }
 
@@ -60,7 +55,7 @@ func (p Pending) Apply(ctx context.Context, s *store.Store) error {
 				if err != nil {
 					break
 				}
-				err = tx.Exec(ctx, st.sql, st.args...)
+				err = tx.Exec(ctx, st.SQL, st.Args...)
 			}
 			for _, step := range ch.steps {
 				if err != nil {
@@ -139,7 +134,7 @@ func Resolve(ctx context.Context, s *store.Store, held Pending, o Options) error
 func RawChange(step Step, queries []string, args ...any) Pending {
 	ch := change{steps: []Step{step}, destructive: step.Destructive}
 	for _, q := range queries {
-		ch.stmts = append(ch.stmts, stmt{sql: q, args: args})
+		ch.stmts = append(ch.stmts, store.Stmt{SQL: q, Args: args})
 	}
 	return Pending{changes: []change{ch}}
 }
@@ -158,52 +153,16 @@ func FormatSteps(steps []Step) string {
 	return strings.Join(lines, "\n")
 }
 
-type column struct {
-	typ     string
-	notNull bool
-	unique  bool
-}
-
 func quote(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
 
-func inspect(ctx context.Context, s *store.Store, table string) (map[string]column, error) {
-	info, err := s.Rows(ctx, "PRAGMA table_info("+quote(table)+")")
-	if err != nil {
-		return nil, err
-	}
-	cols := make(map[string]column, len(info))
-	for _, r := range info {
-		cols[r.String("name")] = column{typ: strings.ToUpper(r.String("type")), notNull: r.Int("notnull") != 0}
-	}
-	idx, err := s.Rows(ctx, "PRAGMA index_list("+quote(table)+")")
-	if err != nil {
-		return nil, err
-	}
-	for _, i := range idx {
-		if i.Int("unique") == 0 {
-			continue
-		}
-		members, err := s.Rows(ctx, "PRAGMA index_info("+quote(i.String("name"))+")")
-		if err != nil {
-			return nil, err
-		}
-		if len(members) == 1 {
-			c := cols[members[0].String("name")]
-			c.unique = true
-			cols[members[0].String("name")] = c
-		}
-	}
-	return cols, nil
-}
-
 func diff(ctx context.Context, s *store.Store, cols []*Collection) (Pending, error) {
-	tables, err := s.Rows(ctx, "SELECT name FROM sqlite_master WHERE type = 'table'")
+	tables, err := s.Dialect().Tables(ctx, s)
 	if err != nil {
 		return Pending{}, err
 	}
 	existing := map[string]bool{}
-	for _, t := range tables {
-		if n := t.String("name"); !strings.HasPrefix(n, "_") && !strings.HasPrefix(n, "sqlite_") {
+	for _, n := range tables {
+		if !strings.HasPrefix(n, "_") {
 			existing[n] = true
 		}
 	}
@@ -212,7 +171,7 @@ func diff(ctx context.Context, s *store.Store, cols []*Collection) (Pending, err
 		if !existing[c.Name] {
 			p.changes = append(p.changes, change{
 				steps: []Step{{Collection: c.Name, Description: fmt.Sprintf("create collection %q", c.Name)}},
-				stmts: []stmt{{sql: c.CreateSQL()}},
+				stmts: []store.Stmt{{SQL: c.CreateSQL(s.Dialect())}},
 			})
 			continue
 		}
@@ -230,7 +189,7 @@ func diff(ctx context.Context, s *store.Store, cols []*Collection) (Pending, err
 	for name := range existing {
 		p.changes = append(p.changes, change{
 			steps:       []Step{{Collection: name, Description: fmt.Sprintf("drop collection %q and all its data", name), Destructive: true}},
-			stmts:       []stmt{{sql: "DROP TABLE " + quote(name)}},
+			stmts:       []store.Stmt{{SQL: "DROP TABLE " + quote(name)}},
 			destructive: true,
 		})
 	}
@@ -238,7 +197,7 @@ func diff(ctx context.Context, s *store.Store, cols []*Collection) (Pending, err
 }
 
 func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change, error) {
-	have, err := inspect(ctx, s, c.Name)
+	have, err := s.Dialect().Columns(ctx, s, c.Name)
 	if err != nil {
 		return change{}, err
 	}
@@ -292,13 +251,13 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 			continue
 		}
 		expr := qn
-		if want := f.sqlType(); h.typ != want {
-			expr = fmt.Sprintf("CAST(%s AS %s)", qn, want)
-			compatible := (h.typ == "INTEGER" && want == "REAL") || want == "TEXT"
-			step(!compatible, "change type of %s.%s from %s to %s", c.Name, n, h.typ, want)
+		if want := f.columnType(); h.Type != want {
+			expr = fmt.Sprintf("CAST(%s AS %s)", qn, s.Dialect().TypeSQL(want))
+			compatible := (h.Type == store.Integer && want == store.Real) || want == store.Text
+			step(!compatible, "change type of %s.%s from %s to %s", c.Name, n, h.Type, want)
 			rebuild = true
 		}
-		if f.required && !h.notNull {
+		if f.required && !h.NotNull {
 			nulls, err := count(fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE %s IS NULL", quote(c.Name), qn))
 			if err != nil {
 				return change{}, err
@@ -313,11 +272,11 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 			step(false, "make %s.%s required", c.Name, n)
 			rebuild = true
 		}
-		if !f.required && h.notNull {
+		if !f.required && h.NotNull {
 			step(false, "make %s.%s optional", c.Name, n)
 			rebuild = true
 		}
-		if f.unique && !h.unique {
+		if f.unique && !h.Unique {
 			dupes, err := count(fmt.Sprintf("SELECT COUNT(%s) - COUNT(DISTINCT %s) FROM %s", qn, qn, quote(c.Name)))
 			if err != nil {
 				return change{}, err
@@ -330,7 +289,7 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 			}
 			rebuild = true
 		}
-		if !f.unique && h.unique {
+		if !f.unique && h.Unique {
 			step(false, "remove unique from %s.%s", c.Name, n)
 			rebuild = true
 		}
@@ -346,31 +305,23 @@ func diffCollection(ctx context.Context, s *store.Store, c *Collection) (change,
 	case len(ch.steps) == 0:
 	case !rebuild:
 		for _, n := range added {
-			ch.stmts = append(ch.stmts, stmt{sql: fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", quote(c.Name), quote(n), c.Fields[n].sqlType())})
+			ch.stmts = append(ch.stmts, s.Dialect().AddColumn(c.Name, n, c.Fields[n].columnType()))
 		}
 	default:
-		tmp := c.Name + "__new"
 		names := []string{`"id"`}
 		for _, n := range c.names {
 			names = append(names, quote(n))
 		}
 		names = append(names, `"created_at"`, `"updated_at"`)
 		sel := append(append([]string{`"id"`}, selects...), `"created_at"`, `"updated_at"`)
-		insert := fmt.Sprintf("INSERT INTO %s (%s) SELECT %s FROM %s", quote(tmp), strings.Join(names, ", "), strings.Join(sel, ", "), quote(c.Name))
-		if len(dedupe) > 0 {
-			conds := make([]string, len(dedupe))
-			for i, col := range dedupe {
-				conds[i] = fmt.Sprintf("(%[1]s IS NULL OR rowid IN (SELECT MIN(rowid) FROM %[2]s WHERE %[1]s IS NOT NULL GROUP BY %[1]s))", col, quote(c.Name))
-			}
-			insert += " WHERE " + strings.Join(conds, " AND ")
-		}
-		ch.stmts = []stmt{
-			{sql: "DROP TABLE IF EXISTS " + quote(tmp)},
-			{sql: c.createSQL(tmp)},
-			{sql: insert, args: args},
-			{sql: "DROP TABLE " + quote(c.Name)},
-			{sql: fmt.Sprintf("ALTER TABLE %s RENAME TO %s", quote(tmp), quote(c.Name))},
-		}
+		ch.stmts = s.Dialect().RebuildTable(store.Rebuild{
+			Table:   c.Name,
+			Create:  func(table string) string { return c.createSQL(s.Dialect(), table) },
+			Columns: names,
+			Select:  sel,
+			Args:    args,
+			Dedupe:  dedupe,
+		})
 	}
 	return ch, nil
 }

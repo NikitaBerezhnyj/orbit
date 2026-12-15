@@ -116,16 +116,17 @@ func TestUpdateIsPartial(t *testing.T) {
 
 func TestUniqueEnforcedByTable(t *testing.T) {
 	c := posts(t)
-	if !strings.Contains(c.CreateSQL(), `"slug" TEXT UNIQUE`) {
-		t.Fatalf("no unique constraint: %s", c.CreateSQL())
-	}
 	ctx := context.Background()
-	s, err := store.Open(":memory:")
+	s, err := store.Open("sqlite::memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if err := s.Exec(ctx, c.CreateSQL()); err != nil {
+	create := c.CreateSQL(s.Dialect())
+	if !strings.Contains(create, `"slug" TEXT UNIQUE`) {
+		t.Fatalf("no unique constraint: %s", create)
+	}
+	if err := s.Exec(ctx, create); err != nil {
 		t.Fatal(err)
 	}
 	for i, wantErr := range []bool{false, true} {

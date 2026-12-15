@@ -78,13 +78,13 @@ func New(name string, fields Fields) (*Collection, error) {
 }
 
 // CreateSQL returns the CREATE TABLE statement for the collection.
-func (c *Collection) CreateSQL() string { return c.createSQL(c.Name) }
+func (c *Collection) CreateSQL(d store.Dialect) string { return c.createSQL(d, c.Name) }
 
-func (c *Collection) createSQL(table string) string {
+func (c *Collection) createSQL(d store.Dialect, table string) string {
 	cols := []string{`"id" TEXT PRIMARY KEY`}
 	for _, n := range c.names {
 		f := c.Fields[n]
-		col := `"` + n + `" ` + f.sqlType()
+		col := `"` + n + `" ` + d.TypeSQL(f.columnType())
 		if f.required {
 			col += " NOT NULL"
 		}
@@ -182,7 +182,7 @@ func (c *Collection) build(in map[string]any, create bool) (store.Record, error)
 func has(m map[string]any, k string) bool { _, ok := m[k]; return ok }
 
 // Public returns a copy of rec without password fields, for API output. Bool
-// columns come back from SQLite as integers and are turned into booleans.
+// columns come back from the database as integers and are turned into booleans.
 func (c *Collection) Public(rec store.Record) store.Record {
 	out := make(store.Record, len(rec))
 	for k, v := range rec {

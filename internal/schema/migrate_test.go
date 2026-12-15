@@ -13,7 +13,7 @@ var ctx = context.Background()
 
 func openDB(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.Open(":memory:")
+	s, err := store.Open("sqlite::memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +99,8 @@ func TestSafeConstraintChanges(t *testing.T) {
 	if steps := pendingSteps(t, s, next); len(steps) != 0 {
 		t.Fatalf("pending: %v", steps)
 	}
-	cols, _ := inspect(ctx, s, "posts")
-	if cols["title"].notNull || cols["slug"].unique {
+	cols, _ := s.Dialect().Columns(ctx, s, "posts")
+	if cols["title"].NotNull || cols["slug"].Unique {
 		t.Errorf("constraints not removed: %v", cols)
 	}
 	mustExec(t, s, `INSERT INTO posts (id, slug, created_at, updated_at) VALUES ('2', 'x', '', '')`)
@@ -138,7 +138,7 @@ func TestDestructiveKindsAreDetectedAndNotApplied(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, _ := destructiveCase(t, old, tc.next, row, tc.want)
 			n, _ := s.Count(ctx, "posts", nil)
-			cols, _ := inspect(ctx, s, "posts")
+			cols, _ := s.Dialect().Columns(ctx, s, "posts")
 			if n != 2 || len(cols) != 5 {
 				t.Errorf("destructive step was applied: rows=%d cols=%v", n, cols)
 			}
@@ -210,7 +210,7 @@ func TestMigrateWithoutTerminalFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "--allow-destructive") {
 		t.Fatalf("err: %v", err)
 	}
-	if got, _ := inspect(ctx, s, "posts"); len(got) != 5 {
+	if got, _ := s.Dialect().Columns(ctx, s, "posts"); len(got) != 5 {
 		t.Errorf("columns changed: %v", got)
 	}
 }
@@ -222,13 +222,13 @@ func TestMigrateConfirmAndCancel(t *testing.T) {
 	if !errors.Is(err, ErrCancelled) || len(asked) != 1 {
 		t.Fatalf("cancel: err=%v asked=%v", err, asked)
 	}
-	if got, _ := inspect(ctx, s, "posts"); len(got) != 5 {
+	if got, _ := s.Dialect().Columns(ctx, s, "posts"); len(got) != 5 {
 		t.Errorf("cancel changed columns: %v", got)
 	}
 	if err := Migrate(ctx, s, cols, Options{Confirm: func([]Step) (bool, error) { return true, nil }}); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := inspect(ctx, s, "posts"); len(got) != 4 {
+	if got, _ := s.Dialect().Columns(ctx, s, "posts"); len(got) != 4 {
 		t.Errorf("confirm did not apply: %v", got)
 	}
 }
@@ -249,7 +249,7 @@ func TestFailedRebuildRollsBack(t *testing.T) {
 		t.Fatal("expected the rebuild to fail")
 	}
 	rows, _ := s.Select(ctx, "posts", store.Query{})
-	cols, _ := inspect(ctx, s, "posts")
+	cols, _ := s.Dialect().Columns(ctx, s, "posts")
 	if len(rows) != 1 || len(cols) != 4 {
 		t.Errorf("rows=%v cols=%v", rows, cols)
 	}

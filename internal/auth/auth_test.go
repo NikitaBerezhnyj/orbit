@@ -13,7 +13,7 @@ var ctx = context.Background()
 
 func setup(t *testing.T, extra schema.Fields) *store.Store {
 	t.Helper()
-	s, err := store.Open(":memory:")
+	s, err := store.Open("sqlite::memory:")
 	if err != nil {
 		t.Fatal(err)
 	}

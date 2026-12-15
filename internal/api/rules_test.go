@@ -13,7 +13,7 @@ import (
 func ids(t *testing.T, f store.Filter) []string {
 	t.Helper()
 	ctx := context.Background()
-	s, err := store.Open(":memory:")
+	s, err := store.Open("sqlite::memory:")
 	if err != nil {
 		t.Fatal(err)
 	}

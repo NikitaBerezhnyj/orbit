@@ -52,7 +52,7 @@ func (r *Roles) Sync(ctx context.Context, s *store.Store) (schema.Pending, error
 		return schema.Pending{}, err
 	}
 	for _, role := range r.Declared {
-		if err := s.Exec(ctx, `INSERT OR IGNORE INTO _orbit_roles (id) VALUES (?)`, string(role)); err != nil {
+		if err := s.Exec(ctx, `INSERT INTO _orbit_roles (id) VALUES (?) ON CONFLICT DO NOTHING`, string(role)); err != nil {
 			return schema.Pending{}, err
 		}
 	}

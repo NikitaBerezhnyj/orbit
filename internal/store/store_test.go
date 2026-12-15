@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -12,7 +13,7 @@ var ctx = context.Background()
 
 func newStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(":memory:")
+	s, err := Open("sqlite::memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +189,7 @@ func TestInjection(t *testing.T) {
 }
 
 func TestOpenFileSettings(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "o.db"))
+	s, err := Open("sqlite:" + filepath.Join(t.TempDir(), "o.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,5 +201,35 @@ func TestOpenFileSettings(t *testing.T) {
 	s.root.QueryRow("PRAGMA busy_timeout").Scan(&busy)
 	if mode != "wal" || fk != 1 || busy != 5000 {
 		t.Fatalf("mode=%s fk=%d busy=%d", mode, fk, busy)
+	}
+}
+
+func TestOpenURL(t *testing.T) {
+	for _, tc := range []struct {
+		url     string
+		wantErr string
+	}{
+		{"sqlite::memory:", ""},
+		{"sqlite:" + filepath.Join(t.TempDir(), "x.db"), ""},
+		{"sqlite:", "needs a path"},
+		{"", "unsupported DB_URL"},
+		{"./orbit.db", "unsupported DB_URL"},
+		{":memory:", "unsupported DB_URL"},
+		{"mysql://u:secret@h/db", "sqlite:<path>"},
+		{"postgres://u:secret@h/db", "not supported yet"},
+		{"postgresql://u:secret@h/db", "not supported yet"},
+	} {
+		s, err := Open(tc.url)
+		if tc.wantErr == "" {
+			if err != nil {
+				t.Errorf("Open(%q): %v", tc.url, err)
+				continue
+			}
+			s.Close()
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.wantErr) || strings.Contains(err.Error(), "secret") {
+			t.Errorf("Open(%q) error = %v, want %q", tc.url, err, tc.wantErr)
+		}
 	}
 }
