@@ -138,7 +138,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `_orbit_tokens` table (purpose, sha256 hash, user id, expiry, used) shared with verification; `POST /api/auth/forgot-password` always 200 with the same response for unknown emails; `POST /api/auth/reset-password` (token, new password with the existing validation); tokens are 32 random bytes, single use, 1 hour; success revokes all sessions of the user; endpoints answer 404 when mail is disabled. The email contains a link built from a new `APP_URL` setting (default `http://localhost:<PORT>`), carrying the token.
   - Done when: tests cover the full flow with a fake Mailer, expired and reused tokens, unknown email indistinguishable from a known one, sessions revoked, disabled mail.
   - Check: `go test ./internal/auth/...`
-- [ ] feat: add email verification
+- [x] feat: add email verification
   - Do: `users.verified` bool (default false), `POST /api/auth/request-verification` (authenticated, resends) and `POST /api/auth/verify`, token purpose `verify` valid 24 hours, a verification mail at registration when mail is available, `User.Verified` visible to rules through `Ctx.User`. Clients cannot set `verified` through the CRUD API or registration.
   - Done when: tests cover registration mail, verify, expired and wrong-purpose tokens, `Verified` in a rule, and that clients cannot set the flag.
   - Check: `go test ./internal/auth/... ./internal/api/...`
