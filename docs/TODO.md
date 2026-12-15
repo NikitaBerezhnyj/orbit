@@ -33,7 +33,7 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## feat: users, roles and auth
 
-- [ ] feat: add typed roles and the built-in users collection
+- [x] feat: add typed roles and the built-in users collection
   - Do: public `orbit.Role` (a named type), `App.Roles(...)`, `App.DefaultRole(r)`, `App.UserFields(orbit.Fields)` to extend users. Built-in `users` collection (`email` unique, `password` hash, `role_id` referencing a `_orbit_roles` table). Roles are synced from code at startup and validated; an undeclared or missing default role is a startup error; removing a role that users hold is a destructive migration step. `User` exposes `ID`, `Email`, `Role` and `HasRole(r)`.
   - Done when: tests cover role sync, startup errors, destructive detection for removed roles in use, and user field extension.
   - Check: `go test ./internal/auth/...`

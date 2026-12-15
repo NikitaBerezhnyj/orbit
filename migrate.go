@@ -46,7 +46,11 @@ func (a *App) migrate(args []string, in *os.File, out io.Writer) error {
 			return answer == "y" || answer == "yes", nil
 		}
 	}
-	if err := schema.Migrate(context.Background(), a.store, a.collections, opts); err != nil {
+	held, err := a.sync(context.Background())
+	if err != nil {
+		return err
+	}
+	if err := schema.Resolve(context.Background(), a.store, held, opts); err != nil {
 		return err
 	}
 	fmt.Fprintln(out, "orbit: database is up to date")

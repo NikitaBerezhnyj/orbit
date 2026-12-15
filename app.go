@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/NikitaBerezhnyj/orbit/internal/auth"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
@@ -21,6 +22,8 @@ type App struct {
 	mux *http.ServeMux
 
 	collections []*schema.Collection
+	roles       auth.Roles
+	userFields  Fields
 	store       *store.Store
 }
 
@@ -48,6 +51,9 @@ func newApp(cfg config) (*App, error) {
 // Collection declares a collection. It panics on an invalid or duplicate
 // declaration, like http.ServeMux does for a bad pattern.
 func (a *App) Collection(name string, fields Fields) {
+	if name == auth.UsersCollection {
+		panic(`orbit: "users" is built in: extend it with UserFields`)
+	}
 	c, err := schema.New(name, fields)
 	if err != nil {
 		panic(err)
@@ -58,6 +64,26 @@ func (a *App) Collection(name string, fields Fields) {
 		}
 	}
 	a.collections = append(a.collections, c)
+}
+
+// Roles declares roles. It may be called more than once.
+func (a *App) Roles(roles ...Role) {
+	a.roles.Declared = append(a.roles.Declared, roles...)
+}
+
+// DefaultRole sets the role new users get. It must be declared with Roles.
+func (a *App) DefaultRole(r Role) {
+	a.roles.Default = r
+}
+
+// UserFields adds fields to the built-in users collection.
+func (a *App) UserFields(fields Fields) {
+	if a.userFields == nil {
+		a.userFields = Fields{}
+	}
+	for n, f := range fields {
+		a.userFields[n] = f
+	}
 }
 
 // Handle registers a handler for a net/http method pattern such as "GET /api/x".
@@ -96,7 +122,7 @@ func (a *App) serve() error {
 		return err
 	}
 	defer a.store.Close()
-	pending, err := schema.Sync(context.Background(), a.store, a.collections)
+	pending, err := a.sync(context.Background())
 	if err != nil {
 		return err
 	}
@@ -129,4 +155,24 @@ func (a *App) serve() error {
 		return err
 	}
 	return nil
+}
+
+// sync applies safe schema and role changes and returns the destructive ones.
+func (a *App) sync(ctx context.Context) (schema.Pending, error) {
+	if err := a.roles.Validate(); err != nil {
+		return schema.Pending{}, err
+	}
+	users, err := auth.Users(a.userFields)
+	if err != nil {
+		return schema.Pending{}, err
+	}
+	held, err := schema.Sync(ctx, a.store, append([]*schema.Collection{users}, a.collections...))
+	if err != nil {
+		return schema.Pending{}, err
+	}
+	heldRoles, err := a.roles.Sync(ctx, a.store)
+	if err != nil {
+		return schema.Pending{}, err
+	}
+	return held.Merge(heldRoles), nil
 }
