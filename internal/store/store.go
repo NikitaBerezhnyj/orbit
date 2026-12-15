@@ -84,6 +84,11 @@ func (s *Store) Select(ctx context.Context, table string, q Query) ([]Record, er
 		query += " LIMIT ? OFFSET ?"
 		args = append(args, limit, max(q.Offset, 0))
 	}
+	return s.Rows(ctx, query, args...)
+}
+
+// Rows runs a raw read query and returns every row as a Record.
+func (s *Store) Rows(ctx context.Context, query string, args ...any) ([]Record, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -110,6 +115,27 @@ func (s *Store) Select(ctx context.Context, table string, q Query) ([]Record, er
 		out = append(out, rec)
 	}
 	return out, rows.Err()
+}
+
+// Tx is a transaction handed to the function given to Store.Tx.
+type Tx struct{ tx *sql.Tx }
+
+func (t *Tx) Exec(ctx context.Context, query string, args ...any) error {
+	_, err := t.tx.ExecContext(ctx, query, args...)
+	return err
+}
+
+// Tx runs fn in a transaction: commit when fn returns nil, roll back otherwise.
+func (s *Store) Tx(ctx context.Context, fn func(*Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(&Tx{tx}); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) Count(ctx context.Context, table string, f Filter) (int64, error) {
