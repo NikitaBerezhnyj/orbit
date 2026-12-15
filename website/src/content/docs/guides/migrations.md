@@ -2,7 +2,7 @@
 title: Migrations
 description: How schema changes reach the database, and what counts as destructive.
 sidebar:
-  order: 6
+  order: 10
 ---
 
 On `serve` and `migrate`, Orbit compares the collections and roles declared in code with the database.
@@ -21,10 +21,11 @@ A destructive change can lose data, so Orbit never applies it silently:
 - narrowing a column type
 - adding `Unique()` over existing duplicate values (later duplicates are deleted)
 - removing a role that users still hold (those users are deleted)
+- adding a required relation to a non-empty table, or a relation over values that have no target (those rows are deleted)
 
 Renames are not detected. A renamed field shows up as a new field plus a destructive drop of the old one.
 
-The diff sees SQLite storage types (integer, real, text). Changes such as int to bool or string to time are not detected.
+On SQLite the diff sees storage types (integer, real, text). Changes such as int to bool or string to time are not detected there.
 
 `orbit start` (and `serve`) applies only the safe changes and refuses to start while destructive changes are pending. It tells you to run `orbit migrate`.
 
@@ -43,3 +44,13 @@ orbit migrate --allow-destructive
 ```
 
 A collection with any destructive step is held back entirely until confirmed.
+
+## Relations
+
+Collections are created in dependency order, so a collection can reference one declared later. Foreign keys are real constraints on both databases; on SQLite they are switched off while a table is rebuilt and checked again before the migration commits. A migration fails if the check finds a broken reference. See [Relations](/orbit/guides/relations/).
+
+Dropping a collection that another dropped collection references is not ordered yet and may fail.
+
+## PostgreSQL
+
+On PostgreSQL migrations use `ALTER TABLE` in place instead of rebuilding the table, and they see real column types, so int to bool changes are detected there. Foreign keys are named `<table>_<column>_fkey` and unique constraints `<table>_<column>_key`.
