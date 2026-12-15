@@ -25,6 +25,7 @@ type App struct {
 	roles       auth.Roles
 	userFields  Fields
 	store       *store.Store
+	auth        *auth.Service
 }
 
 // New builds an App from .env and the environment.
@@ -98,6 +99,9 @@ func (a *App) HandleFunc(pattern string, h http.HandlerFunc) {
 
 // Handler returns the root handler, including request logging.
 func (a *App) Handler() http.Handler {
+	if a.auth != nil {
+		return logRequests(a.auth.Middleware(a.mux))
+	}
 	return logRequests(a.mux)
 }
 
@@ -128,6 +132,9 @@ func (a *App) serve() error {
 	}
 	if steps := pending.Steps(); len(steps) > 0 {
 		return fmt.Errorf("orbit: destructive migrations are pending, run `orbit migrate` to review and apply them:\n%s", schema.FormatSteps(steps))
+	}
+	if err := a.startAuth(context.Background()); err != nil {
+		return err
 	}
 	srv := &http.Server{
 		Addr:              ":" + a.cfg.Port,
@@ -175,4 +182,21 @@ func (a *App) sync(ctx context.Context) (schema.Pending, error) {
 		return schema.Pending{}, err
 	}
 	return held.Merge(heldRoles), nil
+}
+
+func (a *App) startAuth(ctx context.Context) error {
+	users, err := auth.Users(a.userFields)
+	if err != nil {
+		return err
+	}
+	svc, err := auth.NewService(a.store, users, a.roles.Default, a.cfg.JWTSecret)
+	if err != nil {
+		return err
+	}
+	if err := svc.Init(ctx); err != nil {
+		return err
+	}
+	svc.Routes(a.mux)
+	a.auth = svc
+	return nil
 }
