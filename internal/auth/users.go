@@ -1,0 +1,46 @@
+package auth
+
+import (
+	"fmt"
+
+	"github.com/NikitaBerezhnyj/orbit/internal/schema"
+	"github.com/NikitaBerezhnyj/orbit/internal/store"
+)
+
+// UsersCollection is the name of the built-in users collection.
+const UsersCollection = "users"
+
+var builtinFields = []string{"email", "password", "role_id"}
+
+// Users builds the built-in users collection extended with extra fields.
+func Users(extra schema.Fields) (*schema.Collection, error) {
+	fields := schema.Fields{
+		"email":    schema.String().Required().Unique(),
+		"password": schema.Password().Required(),
+		"role_id":  schema.String().Required(),
+	}
+	for n, f := range extra {
+		for _, b := range builtinFields {
+			if n == b {
+				return nil, fmt.Errorf("auth: user field %q is built in and cannot be redefined", n)
+			}
+		}
+		fields[n] = f
+	}
+	return schema.New(UsersCollection, fields)
+}
+
+// User is the authenticated user of a request.
+type User struct {
+	ID    string
+	Email string
+	Role  Role
+}
+
+// UserFromRecord builds a User from a users row.
+func UserFromRecord(rec store.Record) User {
+	return User{ID: rec.String("id"), Email: rec.String("email"), Role: Role(rec.String("role_id"))}
+}
+
+// HasRole reports whether the user holds role r.
+func (u User) HasRole(r Role) bool { return u.Role == r }
