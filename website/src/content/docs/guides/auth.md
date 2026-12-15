@@ -2,12 +2,12 @@
 title: Users, roles and auth
 description: The built-in users collection, typed roles and the auth endpoints.
 sidebar:
-  order: 2
+  order: 3
 ---
 
 ## Users
 
-Orbit adds a built-in `users` collection with a unique `email`, a `password` stored as an argon2id hash and a role. Add your own fields with `UserFields`:
+Orbit adds a built-in `users` collection with a unique `email`, a `password` stored as an argon2id hash, a role and a `verified` flag (see [email verification](/orbit/guides/mail/)). `role_id` is a foreign key to the roles table. Add your own fields with `UserFields`:
 
 ```go
 app.UserFields(orbit.Fields{
@@ -50,6 +50,8 @@ if c.User.Role == Admin {
 | `POST /api/auth/refresh`      | `refresh_token`              | 200 with a new token pair                |
 | `POST /api/auth/logout`       | `refresh_token`              | 204, the session is revoked              |
 | `GET /api/auth/me`            | none, `Authorization` header | the current user                         |
+| `POST /api/auth/forgot-password`, `reset-password` | see [Password reset](/orbit/guides/mail/) | |
+| `POST /api/auth/request-verification`, `verify` | see [Email verification](/orbit/guides/mail/) | |
 
 Register and login answer:
 
@@ -64,6 +66,7 @@ Send the access token as `Authorization: Bearer <access_token>`. A request witho
 - Using a refresh token a second time revokes the whole session.
 - A failed login never reveals whether the email exists. A duplicate registration answers with the generic `registration failed`.
 - Logout takes effect immediately: access tokens of a revoked session are rejected.
+- All `/api/auth/*` routes are [rate limited](/orbit/guides/rate-limiting/) and answer 429 over the limit.
 
 ## Promoting a user
 

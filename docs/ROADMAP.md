@@ -1,9 +1,6 @@
 # Roadmap
 
-Versions after v0.1 (v0.1 is the task list in docs/TODO.md). Every version ends with a documentation update on the website and a tagged release. Scope of a later version is decided when it is planned; this file only keeps deferred work from being forgotten.
-
-## v0.2: production readiness
-Planned task by task in docs/TODO.md; scope in docs/SPEC.md (PostgreSQL, relations, mailer with password reset and email verification, rate limiting, documentation).
+Versions after v0.2 (v0.1 and v0.2 are released). Every version ends with a documentation update on the website and a tagged release. Scope of a later version is decided when it is planned; this file only keeps deferred work from being forgotten.
 
 ## v0.3: developer experience
 - Relation-aware queries: `expand` and joins, and rule filters that follow relations (deferred from v0.2).

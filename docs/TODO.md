@@ -159,11 +159,11 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## docs: v0.2 documentation and release
 
-- [ ] docs: update the website and README for v0.2
+- [x] docs: update the website and README for v0.2
   - Do: new or updated pages: databases (DB_URL forms, differences, raw SQL caveat, no data transfer), relations, password reset and email verification with the Mailer and SMTP configuration, rate limiting, configuration reference (`DB_URL`, SMTP_*, APP_URL, TRUST_PROXY), deployment (PostgreSQL profile), migrations (relations), roadmap page from docs/ROADMAP.md. Update README. Every code sample is checked against the real API or `examples/blog`.
   - Done when: the site builds and no page mentions `DB_PATH`.
   - Check: `npm --prefix website install && npm --prefix website run build`
-- [ ] chore: bump the version to 0.2.0
+- [x] chore: bump the version to 0.2.0
   - Do: set `VERSION` to `0.2.0`. Make sure docs/ROADMAP.md no longer lists v0.2 as planned work and the SPEC "Current state" says v0.2 is released.
   - Done when: `VERSION` is `0.2.0`.
   - Check: `go build ./... && go vet ./...`

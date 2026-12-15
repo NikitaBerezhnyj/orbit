@@ -7,14 +7,21 @@ sidebar:
 
 `orbit.New()` loads a `.env` file from the working directory if it exists, then reads the environment. Schema, rules and hooks come from code, not from configuration.
 
-| Variable     | Default       | Meaning                                                  |
-| ------------ | ------------- | -------------------------------------------------------- |
-| `PORT`       | `8080`        | HTTP port                                                |
-| `DB_URL`     | `sqlite:./orbit.db` | database: `sqlite:<path>` or `sqlite::memory:`     |
-| `JWT_SECRET` | none          | required, at least 32 characters, signs access tokens    |
-| `ENV`        | `development` | `development` or `production`                            |
+| Variable      | Default                  | Meaning |
+| ------------- | ------------------------ | ------- |
+| `PORT`        | `8080`                   | HTTP port |
+| `DB_URL`      | `sqlite:./orbit.db`      | database, see [Databases](/orbit/guides/databases/): `sqlite:<path>`, `sqlite::memory:`, `postgres://...` |
+| `JWT_SECRET`  | none                     | required, at least 32 characters, signs access tokens |
+| `ENV`         | `development`            | `development` or `production` |
+| `APP_URL`     | `http://localhost:<PORT>` | base URL of your frontend, used in links in [reset and verification mails](/orbit/guides/mail/) |
+| `SMTP_HOST`   | none                     | SMTP server; without it mail is logged in development and disabled in production |
+| `SMTP_PORT`   | `587`                    | SMTP port (STARTTLS) |
+| `SMTP_USER`   | none                     | SMTP user, optional |
+| `SMTP_PASS`   | none                     | SMTP password, optional |
+| `SMTP_FROM`   | none                     | sender address of outgoing mail |
+| `TRUST_PROXY` | `false`                  | `true` takes the client IP from `X-Forwarded-For` for [rate limiting](/orbit/guides/rate-limiting/); enable only behind a proxy that overwrites the header |
 
-`orbit.New()` returns an error when `JWT_SECRET` is missing or shorter than 32 characters.
+`orbit.New()` returns an error when `JWT_SECRET` is missing or shorter than 32 characters, and the server refuses to start when `DB_URL` is not one of the accepted forms.
 
 `orbit init` generates a random `JWT_SECRET` into `.env` and writes `.env.example` with placeholder values. Commit `.env.example`, never `.env`. Changing `JWT_SECRET` invalidates all access tokens.
 

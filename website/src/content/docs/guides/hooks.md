@@ -2,7 +2,7 @@
 title: Hooks
 description: Run code before and after records change.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 Hooks run around create, update and delete. A hook has the signature `func(*orbit.Ctx, *orbit.Record) error`.

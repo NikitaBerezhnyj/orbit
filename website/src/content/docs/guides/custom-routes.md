@@ -2,7 +2,7 @@
 title: Custom routes and database access
 description: Add your own HTTP handlers and query the database.
 sidebar:
-  order: 5
+  order: 6
 ---
 
 ## Routes

@@ -2,7 +2,7 @@
 title: Rules and filters
 description: Control who can read, create, update and delete records.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 A rule decides what the caller may do with a collection. Rules are declared per collection and operation. Without a rule, the operation is denied.

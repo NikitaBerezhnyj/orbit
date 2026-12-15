@@ -78,4 +78,4 @@ Joins and `expand`, realtime (WebSocket/SSE), OpenAPI generation, compile-time p
 - Website: Astro Starlight, `site` and `base` set for `https://nikitaberezhnyj.github.io/orbit`.
 
 ## Current state
-v0.1 is released (tag v0.1.0): library, CLI, dev mode, SQLite, auth, rules, CRUD, hooks, example project, Astro website and release workflows all work. v0.2 is the work described above and tracked in docs/TODO.md.
+v0.1 and v0.2 are released (tags v0.1.0, v0.2.0): library, CLI, dev mode, SQLite, auth, rules, CRUD, hooks, example project, Astro website and release workflows all work, plus everything described under v0.2: PostgreSQL, relations, mailer with password reset and email verification, rate limiting.

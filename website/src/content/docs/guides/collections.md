@@ -27,6 +27,7 @@ app.Collection("posts", orbit.Fields{
 | `orbit.Bool()`     | `bool`            | JSON booleans                  |
 | `orbit.Time()`     | `time.Time`       | RFC 3339 strings in JSON       |
 | `orbit.Password()` | hashed `string`   | argon2id, never returned by the API |
+| `orbit.Relation("name")` | `string` id    | foreign key to another collection, see [Relations](/orbit/guides/relations/) |
 
 ## Constraints
 
@@ -52,7 +53,7 @@ For each collection Orbit serves:
 
 List accepts `limit`, `offset` and `sort` (prefix a field with `-` for descending, for example `sort=-created_at`). Any other query key is an equality filter: `?owner_id=abc`. Unknown or password fields answer 400. Every query is combined with the read rule's filter.
 
-Errors are JSON `{"error": "..."}` with status 400 (validation), 401 (unauthenticated), 403 (denied), 404 (missing or hidden by a rule) or 409 (unique violation).
+Errors are JSON `{"error": "..."}` with status 400 (validation, or a relation to a missing record), 401 (unauthenticated), 403 (denied), 404 (missing or hidden by a rule) or 409 (unique violation, or a delete blocked by a `Restrict` relation).
 
 ## Records in code
 

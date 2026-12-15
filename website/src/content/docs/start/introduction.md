@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Orbit is a self-hosted backend platform for Go. It is a library plus a CLI. You write a small Go program, called a **project**, that declares collections, rules, hooks and roles. Orbit supplies the HTTP API, SQLite storage, migrations, email and password auth with JWT, and a dev mode that rebuilds and restarts on change.
+Orbit is a self-hosted backend platform for Go. It is a library plus a CLI. You write a small Go program, called a **project**, that declares collections, rules, hooks and roles. Orbit supplies the HTTP API, SQLite or PostgreSQL storage, relations, migrations, email and password auth with JWT (including password reset and email verification), rate limiting, and a dev mode that rebuilds and restarts on change.
 
 The result is one process and one static binary that you fully control. Orbit suits solo developers, startups, pet projects and internal services.
 
@@ -21,11 +21,11 @@ The result is one process and one static binary that you fully control. Orbit su
 
 **Typed roles.** Roles are declared in code as `orbit.Role` values and compared as values, not as loose strings.
 
-**Pure Go.** SQLite comes from `modernc.org/sqlite`, so there is no CGO. Cross-compiling and Docker builds stay simple.
+**Pure Go.** SQLite comes from `modernc.org/sqlite` and PostgreSQL from the pgx driver, so there is no CGO. Cross-compiling and Docker builds stay simple.
 
-## What v0.1 does not include
+## What is not included
 
-PostgreSQL, password reset by email, relations between collections, realtime, OpenAPI generation, plugins, file storage, rate limiting and an admin UI are not part of v0.1. See the [roadmap](/orbit/reference/roadmap/).
+Joins and `expand`, realtime, OpenAPI generation, plugins, file storage, typed records and an admin UI are not part of v0.2. See the [roadmap](/orbit/reference/roadmap/).
 
 ## Next
 
