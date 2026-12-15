@@ -1,10 +1,15 @@
 package orbit
 
-import "github.com/NikitaBerezhnyj/orbit/internal/schema"
+import (
+	"github.com/NikitaBerezhnyj/orbit/internal/auth"
+	"github.com/NikitaBerezhnyj/orbit/internal/schema"
+)
 
 type (
 	Fields = schema.Fields
 	Field  = schema.Field
+	Role   = auth.Role
+	User   = auth.User
 )
 
 var (

@@ -1,6 +1,7 @@
 package orbit
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -67,12 +68,16 @@ func TestCollectionPanicsOnInvalidDeclaration(t *testing.T) {
 func TestServeRefusesPendingDestructiveMigration(t *testing.T) {
 	path := t.TempDir() + "/orbit.db"
 	app, _ := newApp(config{Port: "0", DBPath: path, JWTSecret: testSecret})
+	app.Roles(Role("user"))
+	app.DefaultRole(Role("user"))
 	app.Collection("posts", Fields{"title": String(), "body": String()})
 	if err := app.migrate(nil, nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
 	app, _ = newApp(config{Port: "0", DBPath: path, JWTSecret: testSecret})
+	app.Roles(Role("user"))
+	app.DefaultRole(Role("user"))
 	app.Collection("posts", Fields{"title": String()})
 	err := app.serve()
 	if err == nil || !strings.Contains(err.Error(), "orbit migrate") {
@@ -83,6 +88,26 @@ func TestServeRefusesPendingDestructiveMigration(t *testing.T) {
 		t.Fatalf("migrate without terminal: %v", err)
 	}
 	if err := app.migrate([]string{"--allow-destructive"}, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStartupRoleErrors(t *testing.T) {
+	app, _ := newApp(config{Port: "0", DBPath: ":memory:", JWTSecret: testSecret})
+	if err := app.openStore(); err != nil {
+		t.Fatal(err)
+	}
+	defer app.store.Close()
+	if _, err := app.sync(context.Background()); err == nil {
+		t.Fatal("missing default role must fail")
+	}
+	app.Roles(Role("admin"))
+	app.DefaultRole(Role("user"))
+	if _, err := app.sync(context.Background()); err == nil {
+		t.Fatal("undeclared default role must fail")
+	}
+	app.Roles(Role("user"))
+	if _, err := app.sync(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
