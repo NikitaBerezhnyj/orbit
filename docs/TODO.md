@@ -18,7 +18,7 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## feat: storage and schema
 
-- [ ] feat: add the SQLite store with a query builder and filters
+- [x] feat: add the SQLite store with a query builder and filters
   - Do: `internal/store` opens SQLite with `modernc.org/sqlite` (WAL, foreign keys on, busy timeout). Add `Record` (map with typed getters `String`, `Int`, `Float`, `Bool`, `Time`), a `Filter` tree (`Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte`, `In`, `And`, `Or`, plus match-all and match-none) compiled to parameterised SQL, and Select (filter, sort, limit, offset), Insert, Update, Delete, Count. Identifiers are validated against a strict pattern and never interpolated from input. Re-export `Filter` constructors from package `orbit` (`orbit.Eq`, `orbit.And`, ...).
   - Done when: tests with in-memory SQLite cover every operator, And/Or nesting, sorting, pagination and an injection attempt through a field name and a value.
   - Check: `go test ./internal/store/...`
