@@ -1,0 +1,210 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"sort"
+	"strings"
+
+	_ "modernc.org/sqlite"
+)
+
+type Store struct {
+	db *sql.DB
+}
+
+// Open opens the SQLite database at path; ":memory:" gives a private in-memory database.
+func Open(path string) (*Store, error) {
+	const pragmas = "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	memory := path == ":memory:"
+	dsn := "file:" + path + "?" + pragmas
+	if memory {
+		dsn = "file::memory:?" + pragmas
+	}
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	if memory {
+		db.SetMaxOpenConns(1)
+	}
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) Exec(ctx context.Context, query string, args ...any) error {
+	_, err := s.db.ExecContext(ctx, query, args...)
+	return err
+}
+
+type Query struct {
+	Filter Filter
+	// Sort lists field names; a leading "-" sorts descending.
+	Sort   []string
+	Limit  int
+	Offset int
+}
+
+func (s *Store) Select(ctx context.Context, table string, q Query) ([]Record, error) {
+	tbl, err := ident(table)
+	if err != nil {
+		return nil, err
+	}
+	cond, args, err := where(q.Filter)
+	if err != nil {
+		return nil, err
+	}
+	query := "SELECT * FROM " + tbl + cond
+	if len(q.Sort) > 0 {
+		terms := make([]string, len(q.Sort))
+		for i, field := range q.Sort {
+			dir := " ASC"
+			if rest, ok := strings.CutPrefix(field, "-"); ok {
+				field, dir = rest, " DESC"
+			}
+			col, err := ident(field)
+			if err != nil {
+				return nil, err
+			}
+			terms[i] = col + dir
+		}
+		query += " ORDER BY " + strings.Join(terms, ", ")
+	}
+	if q.Limit > 0 || q.Offset > 0 {
+		limit := q.Limit
+		if limit <= 0 {
+			limit = -1
+		}
+		query += " LIMIT ? OFFSET ?"
+		args = append(args, limit, max(q.Offset, 0))
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	var out []Record
+	for rows.Next() {
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, err
+		}
+		rec := make(Record, len(cols))
+		for i, c := range cols {
+			rec[c] = vals[i]
+		}
+		out = append(out, rec)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Count(ctx context.Context, table string, f Filter) (int64, error) {
+	tbl, err := ident(table)
+	if err != nil {
+		return 0, err
+	}
+	cond, args, err := where(f)
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	err = s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+tbl+cond, args...).Scan(&n)
+	return n, err
+}
+
+func (s *Store) Insert(ctx context.Context, table string, rec Record) error {
+	tbl, err := ident(table)
+	if err != nil {
+		return err
+	}
+	keys, err := sortedKeys(rec)
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		_, err = s.db.ExecContext(ctx, "INSERT INTO "+tbl+" DEFAULT VALUES")
+		return err
+	}
+	cols := make([]string, len(keys))
+	args := make([]any, len(keys))
+	for i, k := range keys {
+		cols[i], _ = ident(k)
+		args[i] = rec[k]
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")
+	_, err = s.db.ExecContext(ctx, "INSERT INTO "+tbl+" ("+strings.Join(cols, ", ")+") VALUES ("+marks+")", args...)
+	return err
+}
+
+// Update sets the fields of rec on every row matching f and returns the number of rows changed.
+func (s *Store) Update(ctx context.Context, table string, f Filter, rec Record) (int64, error) {
+	tbl, err := ident(table)
+	if err != nil {
+		return 0, err
+	}
+	keys, err := sortedKeys(rec)
+	if err != nil {
+		return 0, err
+	}
+	if len(keys) == 0 {
+		return 0, fmt.Errorf("store: update without fields")
+	}
+	cond, condArgs, err := where(f)
+	if err != nil {
+		return 0, err
+	}
+	sets := make([]string, len(keys))
+	args := make([]any, 0, len(keys)+len(condArgs))
+	for i, k := range keys {
+		col, _ := ident(k)
+		sets[i] = col + " = ?"
+		args = append(args, rec[k])
+	}
+	res, err := s.db.ExecContext(ctx, "UPDATE "+tbl+" SET "+strings.Join(sets, ", ")+cond, append(args, condArgs...)...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+func (s *Store) Delete(ctx context.Context, table string, f Filter) (int64, error) {
+	tbl, err := ident(table)
+	if err != nil {
+		return 0, err
+	}
+	cond, args, err := where(f)
+	if err != nil {
+		return 0, err
+	}
+	res, err := s.db.ExecContext(ctx, "DELETE FROM "+tbl+cond, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+func sortedKeys(rec Record) ([]string, error) {
+	keys := make([]string, 0, len(rec))
+	for k := range rec {
+		if _, err := ident(k); err != nil {
+			return nil, err
+		}
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys, nil
+}
