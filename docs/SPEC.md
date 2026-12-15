@@ -1,0 +1,67 @@
+# Orbit
+
+## Goal
+Orbit is a self-hosted backend platform for Go developers: a library plus a CLI. The developer writes a small Go program (a **Project**) that declares collections, rules, hooks and roles. Orbit supplies the HTTP API, SQLite storage, migrations, email/password auth with JWT, and a dev mode that rebuilds and restarts on change. The result is one process and one static binary that the developer fully controls.
+
+Audience: solo developers, startups, pet projects, internal services. It is a public open-source project (MIT), so the public Go API must stay small and stable from v0.1.
+
+"Finished" for this round (v0.1): the owner can build a real small app on Orbit in a few evenings: declare collections, get a working authenticated REST API with rules and hooks, change code and see it reload, deploy one binary or a Docker image, and read the documentation on a GitHub Pages site. Later versions are in docs/ROADMAP.md.
+
+## Product shape
+Orbit is a library, not a prebuilt server (docs/adr/0001). A Project looks like:
+
+```go
+func main() {
+    app := orbit.New()
+    admin, user := orbit.Role("admin"), orbit.Role("user")
+    app.Roles(admin, user)
+    app.DefaultRole(user)
+
+    app.Collection("posts", orbit.Fields{
+        "title":    orbit.String().Required(),
+        "body":     orbit.String(),
+        "owner_id": orbit.String().Required(),
+    })
+    app.Read("posts", func(c *orbit.Ctx) orbit.Filter { return orbit.Allow() })
+    app.Update("posts", func(c *orbit.Ctx) orbit.Filter { return orbit.Eq("owner_id", c.User.ID) })
+    app.BeforeCreate("posts", func(c *orbit.Ctx, r *orbit.Record) error { r.Set("owner_id", c.User.ID); return nil })
+    app.Run()
+}
+```
+
+The exact signatures are decided while implementing; the shape (builder schema, `Record` with typed getters, rules returning `Filter`, hooks receiving `*Record`, `Ctx` with `User`) is fixed. Relations between collections are out of v0.1, so `owner_id` is a plain field holding a user id.
+
+`app.Run()` reads `os.Args` and supports `serve` (default) and `migrate`. The `orbit` CLI builds the Project and calls its binary: `orbit dev`, `orbit start`, `orbit migrate`, `orbit init`.
+
+## Features (v0.1)
+- **App and config**: `orbit.New()` loads `.env` and environment: `PORT` (default 8080), `DB_PATH` (default `./orbit.db`), `JWT_SECRET` (required), `ENV` (`development` or `production`). Graceful shutdown on SIGINT/SIGTERM. `GET /health` returns 200.
+- **Storage**: SQLite through `modernc.org/sqlite` (no CGO). Internal query builder with parameterised SQL and a `Filter` type.
+- **Collections and fields**: builder API; field types string, int, float, bool, time, password; constraints required, unique, default. Orbit adds `id` (text, generated), `created_at`, `updated_at` to every collection.
+- **Migrations**: on `serve` and `migrate`, Orbit diffs the declared schema against the database. Safe changes are applied automatically. A destructive change is never applied silently: `orbit migrate` in an interactive terminal prints the destructive steps and asks to confirm or cancel; `orbit migrate --allow-destructive` applies without asking; with no terminal (CI, Docker) and no flag it exits non-zero with a message naming the flag and never waits for input. `serve` applies only safe changes and refuses to start when destructive changes are pending, pointing to `orbit migrate`.
+- **Users and roles**: built-in `users` collection (`email` unique, `password` argon2id hash, role). Developers may add fields to it. Roles are declared in code as typed `orbit.Role` values (docs/adr/0003), stored in a roles table, assigned to users by reference. Using an undeclared role fails at startup. Removing a declared role that users still hold is a destructive change.
+- **Auth API**: `POST /api/auth/register`, `/login`, `/refresh`, `/logout`, `GET /api/auth/me`. Short-lived JWT access token plus rotating refresh token stored hashed in the database; reuse of a rotated refresh token revokes the session. Login errors do not reveal whether an email exists. New users get the default role; a client can never choose its own role at registration.
+- **Rules** (docs/adr/0002): per collection and operation (read, create, update, delete). Read, update and delete rules return a `Filter` that Orbit ANDs into the SQL, so lists only contain permitted records. A create rule returns allow or deny. Default is deny when no rule is declared. `Allow()` and `Deny()` shortcuts exist; `Filter` supports `Eq`, `Ne`, `In`, `And`, `Or` and comparison operators over fields.
+- **Auto CRUD**: for each collection, `GET/POST /api/collections/{name}/records`, `GET/PATCH/DELETE /api/collections/{name}/records/{id}`. List supports `limit`, `offset`, `sort`, and simple equality filters from the query string, always combined with the rule filter. Validation follows the schema; errors are JSON `{"error": "..."}` with proper status codes (400 validation, 401 unauthenticated, 403 denied, 404 missing, 409 unique violation). A record the rule hides returns 404, not 403.
+- **Hooks**: BeforeCreate, AfterCreate, BeforeUpdate, AfterUpdate, BeforeDelete, AfterDelete per collection. A before-hook may mutate the record or return an error that aborts the operation with 400. An error in an after-hook is logged and does not undo the operation.
+- **Custom routes**: `app.Handle("GET /api/x", handler)` registers a plain `net/http` handler; `orbit.CtxFrom(r)` gives the current user and database access.
+- **CLI**: `orbit init <module>` scaffolds a Project (go.mod, main.go, `.env` with a generated `JWT_SECRET`, `.env.example`, `.gitignore`); `orbit start` builds and runs; `orbit migrate`; `orbit dev` watches `.go` files recursively, debounces, rebuilds, restarts the Project's process, and on a build error prints it and keeps the previous process running.
+- **Deployment**: single binary; `orbit init` also scaffolds a Dockerfile (multi-stage, CGO off, alpine runtime) and a `docker-compose.yaml` with a volume for the SQLite file into the Project. The Orbit repository itself ships no Docker files.
+- **Documentation site**: Astro (Starlight) in `website/`, deployed to GitHub Pages; covers quickstart, collections, auth, rules, hooks, migrations, CLI, deployment, roadmap.
+- **CI/CD**: one workflow checks, builds and publishes CLI binaries to GitHub Releases on a version tag; another deploys the website to GitHub Pages.
+
+## Out of scope (v0.1)
+PostgreSQL, password reset by email, relations between collections, WebSocket/realtime, OpenAPI generation, compile-time plugins, file storage, rate limiting, admin UI, multi-tenancy, sandboxing untrusted code, distributed features, autoscaling. Where each goes is in docs/ROADMAP.md.
+
+## Technical decisions
+- Library, not runtime: Go cannot load user code safely at runtime, and "everything is code" means the Project is compiled with Orbit (docs/adr/0001).
+- Rules return filters, not booleans, so list endpoints stay correct and paginated (docs/adr/0002).
+- Typed roles from the start, because turning `string` into a type later would break every user's code (docs/adr/0003).
+- `modernc.org/sqlite`: pure Go keeps one static binary, easy cross-compilation and a CGO-free Docker build (docs/adr/0004).
+- HTTP on `net/http` only; JWT with `golang-jwt/jwt/v5`; passwords with argon2id from `golang.org/x/crypto`.
+- Public API lives only in the root package `orbit`; everything else is under `internal/`.
+- Config comes from environment and `.env`; schema, rules and hooks come from code.
+- Releases: the Go module is versioned by git tags (`vX.Y.Z`); the GitHub Release attaches `orbit` CLI binaries for linux, darwin and windows (amd64, arm64) built with plain `go build` (pure Go, no GoReleaser).
+- Website: Astro Starlight, `site` and `base` set for `https://nikitaberezhnyj.github.io/orbit`.
+
+## Current state
+The repository contains a prototype from before this plan: a `net/http` server with module registration through `init()`, stub auth handlers that return fixed text, a file watcher that only logs, Swagger output, a Dockerfile and a compose file with Postgres (both are removed in the first task). There is no database access, no JWT, no rules or hooks, no tests, and the `orbit init` command is empty. The prototype is preserved in git history (`main`); the first task removes it. `LICENSE` is MIT. `README.md` still describes an unrelated project and is replaced in the docs tasks.
