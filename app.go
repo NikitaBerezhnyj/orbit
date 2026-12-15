@@ -203,5 +203,6 @@ func (a *App) startAuth(ctx context.Context) error {
 	}
 	svc.Routes(a.mux)
 	a.auth = svc
+	api.NewRecords(a.store, a.rules, append([]*schema.Collection{users}, a.collections...)...).Routes(a.mux)
 	return nil
 }

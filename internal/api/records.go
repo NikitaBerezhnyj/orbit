@@ -1,0 +1,284 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/NikitaBerezhnyj/orbit/internal/auth"
+	"github.com/NikitaBerezhnyj/orbit/internal/schema"
+	"github.com/NikitaBerezhnyj/orbit/internal/store"
+)
+
+const (
+	defaultLimit = 30
+	maxLimit     = 200
+	maxBodyBytes = 1 << 20
+)
+
+// Records serves the auto-generated CRUD endpoints of the given collections.
+type Records struct {
+	store       *store.Store
+	rules       *Rules
+	collections map[string]*schema.Collection
+}
+
+func NewRecords(s *store.Store, rules *Rules, collections ...*schema.Collection) *Records {
+	r := &Records{store: s, rules: rules, collections: map[string]*schema.Collection{}}
+	for _, c := range collections {
+		r.collections[c.Name] = c
+	}
+	return r
+}
+
+func (rc *Records) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/collections/{name}/records", rc.list)
+	mux.HandleFunc("POST /api/collections/{name}/records", rc.create)
+	mux.HandleFunc("GET /api/collections/{name}/records/{id}", rc.get)
+	mux.HandleFunc("PATCH /api/collections/{name}/records/{id}", rc.update)
+	mux.HandleFunc("DELETE /api/collections/{name}/records/{id}", rc.remove)
+}
+
+func (rc *Records) list(w http.ResponseWriter, r *http.Request) {
+	col, c, ok := rc.target(w, r)
+	if !ok {
+		return
+	}
+	q, ok := parseQuery(w, r, col)
+	if !ok {
+		return
+	}
+	filter, ok := rc.rules.Filter(Read, col.Name, c, q.Filter)
+	if !ok {
+		denied(w, c)
+		return
+	}
+	q.Filter = filter
+	total, err := rc.store.Count(r.Context(), col.Name, filter)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	rows, err := rc.store.Select(r.Context(), col.Name, q)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	items := make([]store.Record, len(rows))
+	for i, row := range rows {
+		items[i] = col.Public(row)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
+}
+
+func (rc *Records) get(w http.ResponseWriter, r *http.Request) {
+	col, c, ok := rc.target(w, r)
+	if !ok {
+		return
+	}
+	filter, ok := rc.rules.Filter(Read, col.Name, c, store.Eq("id", r.PathValue("id")))
+	if !ok {
+		denied(w, c)
+		return
+	}
+	rows, err := rc.store.Select(r.Context(), col.Name, store.Query{Filter: filter, Limit: 1})
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if len(rows) == 0 {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, col.Public(rows[0]))
+}
+
+func (rc *Records) create(w http.ResponseWriter, r *http.Request) {
+	col, c, ok := rc.target(w, r)
+	if !ok {
+		return
+	}
+	if !rc.rules.AllowCreate(col.Name, c) {
+		denied(w, c)
+		return
+	}
+	in, ok := readBody(w, r)
+	if !ok {
+		return
+	}
+	rec, err := col.ForCreate(in)
+	if err != nil {
+		writeInputError(w, err)
+		return
+	}
+	if err := rc.store.Insert(r.Context(), col.Name, rec); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, col.Public(rec))
+}
+
+func (rc *Records) update(w http.ResponseWriter, r *http.Request) {
+	col, c, ok := rc.target(w, r)
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	filter, ok := rc.rules.Filter(Update, col.Name, c, store.Eq("id", id))
+	if !ok {
+		denied(w, c)
+		return
+	}
+	in, ok := readBody(w, r)
+	if !ok {
+		return
+	}
+	rec, err := col.ForUpdate(in)
+	if err != nil {
+		writeInputError(w, err)
+		return
+	}
+	n, err := rc.store.Update(r.Context(), col.Name, filter, rec)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	if n == 0 {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	rows, err := rc.store.Select(r.Context(), col.Name, store.Query{Filter: store.Eq("id", id), Limit: 1})
+	if err != nil || len(rows) == 0 {
+		serverError(w, errors.Join(err, errors.New("updated record vanished")))
+		return
+	}
+	writeJSON(w, http.StatusOK, col.Public(rows[0]))
+}
+
+func (rc *Records) remove(w http.ResponseWriter, r *http.Request) {
+	col, c, ok := rc.target(w, r)
+	if !ok {
+		return
+	}
+	filter, ok := rc.rules.Filter(Delete, col.Name, c, store.Eq("id", r.PathValue("id")))
+	if !ok {
+		denied(w, c)
+		return
+	}
+	n, err := rc.store.Delete(r.Context(), col.Name, filter)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if n == 0 {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (rc *Records) target(w http.ResponseWriter, r *http.Request) (*schema.Collection, *Ctx, bool) {
+	col := rc.collections[r.PathValue("name")]
+	if col == nil {
+		writeError(w, http.StatusNotFound, "not found")
+		return nil, nil, false
+	}
+	return col, &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: rc.store}, true
+}
+
+func denied(w http.ResponseWriter, c *Ctx) {
+	if c.User == nil {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	writeError(w, http.StatusForbidden, "forbidden")
+}
+
+// parseQuery reads limit, offset, sort and equality filters. The result sorts by id last so pages are stable.
+func parseQuery(w http.ResponseWriter, r *http.Request, col *schema.Collection) (store.Query, bool) {
+	q := store.Query{Limit: defaultLimit}
+	var eqs []store.Filter
+	for key, vals := range r.URL.Query() {
+		val := vals[0]
+		switch key {
+		case "limit":
+			n, err := strconv.Atoi(val)
+			if err != nil || n < 1 {
+				writeError(w, http.StatusBadRequest, "limit must be a positive integer")
+				return q, false
+			}
+			q.Limit = min(n, maxLimit)
+		case "offset":
+			n, err := strconv.Atoi(val)
+			if err != nil || n < 0 {
+				writeError(w, http.StatusBadRequest, "offset must be a non-negative integer")
+				return q, false
+			}
+			q.Offset = n
+		case "sort":
+			for _, f := range strings.Split(val, ",") {
+				if !col.Sortable(strings.TrimPrefix(f, "-")) {
+					writeError(w, http.StatusBadRequest, "cannot sort by "+strings.TrimPrefix(f, "-"))
+					return q, false
+				}
+				q.Sort = append(q.Sort, f)
+			}
+		default:
+			v, err := col.ParseQuery(key, val)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return q, false
+			}
+			eqs = append(eqs, store.Eq(key, v))
+		}
+	}
+	q.Sort = append(q.Sort, "id")
+	if len(eqs) > 0 {
+		q.Filter = store.And(eqs...)
+	}
+	return q, true
+}
+
+func readBody(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
+	var in map[string]any
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&in); err != nil || in == nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return nil, false
+	}
+	return in, true
+}
+
+func writeInputError(w http.ResponseWriter, err error) {
+	var ve schema.ValidationError
+	if errors.As(err, &ve) {
+		writeError(w, http.StatusBadRequest, ve.Error())
+		return
+	}
+	serverError(w, err)
+}
+
+func writeStoreError(w http.ResponseWriter, err error) {
+	if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		writeError(w, http.StatusConflict, "a record with this value already exists")
+		return
+	}
+	serverError(w, err)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func serverError(w http.ResponseWriter, err error) {
+	log.Printf("api: %v", err)
+	writeError(w, http.StatusInternalServerError, "internal error")
+}
