@@ -71,6 +71,7 @@ func TestPasswordResetFlow(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e, m := resetEnv(t, s)
 		reg := e.register("ann@x.io", "correct horse")
+		m.next(t)
 		code, _ := e.do("POST", "/api/auth/forgot-password", "", map[string]any{"email": "Ann@x.io"})
 		if code != 200 {
 			t.Fatalf("forgot: %d", code)
@@ -106,6 +107,7 @@ func TestResetTokenSingleUse(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e, m := resetEnv(t, s)
 		e.register("ann@x.io", "correct horse")
+		m.next(t)
 		e.do("POST", "/api/auth/forgot-password", "", map[string]any{"email": "ann@x.io"})
 		token := tokenFrom(t, m.next(t))
 		if code, _ := e.do("POST", "/api/auth/reset-password", "", map[string]any{"token": token, "password": "brand new pass"}); code != 200 {
@@ -124,6 +126,7 @@ func TestResetTokenExpires(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e, m := resetEnv(t, s)
 		e.register("ann@x.io", "correct horse")
+		m.next(t)
 		e.do("POST", "/api/auth/forgot-password", "", map[string]any{"email": "ann@x.io"})
 		token := tokenFrom(t, m.next(t))
 		e.now = e.now.Add(time.Hour + time.Second)
@@ -140,6 +143,7 @@ func TestForgotPasswordUnknownEmailLooksSame(t *testing.T) {
 	storetest.Each(t, func(t *testing.T, s *store.Store) {
 		e, m := resetEnv(t, s)
 		e.register("ann@x.io", "correct horse")
+		m.next(t)
 		knownCode, known := e.do("POST", "/api/auth/forgot-password", "", map[string]any{"email": "ann@x.io"})
 		m.next(t)
 		for _, email := range []string{"nobody@x.io", "not an email", ""} {

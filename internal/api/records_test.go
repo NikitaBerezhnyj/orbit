@@ -289,3 +289,34 @@ func TestPasswordsNeverInOutput(t *testing.T) {
 		}
 	})
 }
+
+func TestVerifiedVisibleToRulesAndNotSettableByClients(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		e := newEnv(t, s, func(r *Rules) {
+			r.SetCreate("posts", func(c *Ctx) bool { return c.User != nil && c.User.Verified })
+			r.Set(Update, "users", func(c *Ctx) store.Filter { return store.Eq("id", c.User.ID) })
+			r.Set(Read, "users", func(*Ctx) store.Filter { return store.All() })
+			r.SetCreate("users", func(*Ctx) bool { return true })
+		})
+		token, id := e.register("a@example.com")
+		body := fmt.Sprintf(`{"title":"t","owner_id":%q}`, id)
+		if code, _ := e.do(token, "POST", "/api/collections/posts/records", body); code != http.StatusForbidden {
+			t.Fatalf("unverified create: %d", code)
+		}
+		if code, _ := e.do(token, "PATCH", "/api/collections/users/records/"+id, `{"verified":true}`); code != http.StatusBadRequest {
+			t.Fatalf("patch verified: %d", code)
+		}
+		if code, _ := e.do("", "POST", "/api/collections/users/records", `{"email":"b@example.com","password":"correct horse","role_id":"user","verified":true}`); code != http.StatusBadRequest {
+			t.Fatalf("create verified: %d", code)
+		}
+		if code, _ := e.do(token, "POST", "/api/collections/posts/records", body); code != http.StatusForbidden {
+			t.Fatalf("still unverified: %d", code)
+		}
+		if err := s.Exec(context.Background(), `UPDATE users SET verified = ? WHERE id = ?`, true, id); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := e.do(token, "POST", "/api/collections/posts/records", body); code != http.StatusCreated {
+			t.Fatalf("verified create: %d %v", code, out)
+		}
+	})
+}
