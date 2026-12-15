@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testSecret = "0123456789abcdef0123456789abcdef"
@@ -124,5 +125,48 @@ func TestServeRejectsRulesForUnknownCollection(t *testing.T) {
 	app.Create("ghosts", func(*Ctx) bool { return true })
 	if err := app.serve(); err == nil || !strings.Contains(err.Error(), `"ghosts"`) {
 		t.Fatalf("serve: %v", err)
+	}
+}
+
+func TestRateLimitOnAuthRoutes(t *testing.T) {
+	handlers := map[*App]http.Handler{}
+	status := func(app *App, path string) int {
+		if handlers[app] == nil {
+			handlers[app] = app.Handler()
+		}
+		w := httptest.NewRecorder()
+		handlers[app].ServeHTTP(w, httptest.NewRequest("POST", path, nil))
+		return w.Code
+	}
+	newTestApp := func() *App {
+		app, _ := newApp(config{Port: "0", JWTSecret: testSecret})
+		app.HandleFunc("POST /api/auth/ping", func(http.ResponseWriter, *http.Request) {})
+		app.HandleFunc("POST /api/other", func(http.ResponseWriter, *http.Request) {})
+		return app
+	}
+
+	app := newTestApp()
+	app.RateLimit(2, time.Hour)
+	if status(app, "/api/auth/ping") != 200 || status(app, "/api/auth/ping") != 200 || status(app, "/api/auth/ping") != 429 {
+		t.Fatal("third auth request should be limited")
+	}
+	if status(app, "/api/other") != 200 {
+		t.Fatal("non-auth routes are not limited")
+	}
+
+	off := newTestApp()
+	off.RateLimit(0, time.Minute)
+	for i := 0; i < 20; i++ {
+		if status(off, "/api/auth/ping") != 200 {
+			t.Fatal("n <= 0 must disable the limit")
+		}
+	}
+
+	def := newTestApp()
+	for i := 0; i < 10; i++ {
+		status(def, "/api/auth/ping")
+	}
+	if status(def, "/api/auth/ping") != 429 {
+		t.Fatal("default is 10 per minute")
 	}
 }
