@@ -145,7 +145,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: auth rate limiting
 
-- [ ] feat: add rate limiting for auth endpoints
+- [x] feat: add rate limiting for auth endpoints
   - Do: `internal/ratelimit` token bucket keyed by client IP and route, applied to `/api/auth/*`, default 10 requests per minute, `App.RateLimit(n int, per time.Duration)` to change or disable (`n <= 0`), 429 with `Retry-After`, `TRUST_PROXY=true` reads the first `X-Forwarded-For` address, otherwise the connection address. Idle buckets are evicted so memory stays bounded.
   - Done when: tests with a fake clock cover limiting, refill, per-route and per-IP separation, proxy header handling and eviction.
   - Check: `go test ./internal/ratelimit/... ./...`
