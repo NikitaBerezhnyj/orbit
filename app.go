@@ -155,6 +155,8 @@ func (a *App) Start(ctx context.Context) (stop func() error, err error) {
 		return nil, err
 	}
 	a.startMailer()
+	a.auth.Mailer = a.mailer
+	a.auth.AppURL = a.cfg.AppURL
 	return a.store.Close, nil
 }
 

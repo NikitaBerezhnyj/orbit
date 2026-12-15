@@ -15,6 +15,7 @@ type config struct {
 	DBURL     string
 	JWTSecret string
 	Env       string
+	AppURL    string
 	SMTP      mail.Config
 }
 
@@ -35,6 +36,7 @@ func loadConfig() (config, error) {
 			From: os.Getenv("SMTP_FROM"),
 		},
 	}
+	cfg.AppURL = getenv("APP_URL", "http://localhost:"+cfg.Port)
 	return cfg, cfg.validate()
 }
 
