@@ -195,9 +195,9 @@ func TestOpenFileSettings(t *testing.T) {
 	defer s.Close()
 	var mode string
 	var fk, busy int
-	s.db.QueryRow("PRAGMA journal_mode").Scan(&mode)
-	s.db.QueryRow("PRAGMA foreign_keys").Scan(&fk)
-	s.db.QueryRow("PRAGMA busy_timeout").Scan(&busy)
+	s.root.QueryRow("PRAGMA journal_mode").Scan(&mode)
+	s.root.QueryRow("PRAGMA foreign_keys").Scan(&fk)
+	s.root.QueryRow("PRAGMA busy_timeout").Scan(&busy)
 	if mode != "wal" || fk != 1 || busy != 5000 {
 		t.Fatalf("mode=%s fk=%d busy=%d", mode, fk, busy)
 	}
