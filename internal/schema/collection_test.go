@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
+	"github.com/NikitaBerezhnyj/orbit/internal/store/storetest"
 )
 
 func posts(t *testing.T) *Collection {
@@ -117,34 +118,31 @@ func TestUpdateIsPartial(t *testing.T) {
 func TestUniqueEnforcedByTable(t *testing.T) {
 	c := posts(t)
 	ctx := context.Background()
-	s, err := store.Open("sqlite::memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	create := c.CreateSQL(s.Dialect())
-	if !strings.Contains(create, `"slug" TEXT UNIQUE`) {
-		t.Fatalf("no unique constraint: %s", create)
-	}
-	if err := s.Exec(ctx, create); err != nil {
-		t.Fatal(err)
-	}
-	for i, wantErr := range []bool{false, true} {
-		rec, err := c.ForCreate(map[string]any{"title": "a", "slug": "same"})
-		if err != nil {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		create := c.CreateSQL(s.Dialect())
+		if !strings.Contains(create, `"slug" TEXT UNIQUE`) {
+			t.Fatalf("no unique constraint: %s", create)
+		}
+		if err := s.Exec(ctx, create); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Insert(ctx, "posts", rec); (err != nil) != wantErr {
-			t.Errorf("insert %d: err=%v", i, err)
+		for i, wantErr := range []bool{false, true} {
+			rec, err := c.ForCreate(map[string]any{"title": "a", "slug": "same"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Insert(ctx, "posts", rec); (err != nil) != wantErr {
+				t.Errorf("insert %d: err=%v", i, err)
+			}
 		}
-	}
-	rows, err := s.Select(ctx, "posts", store.Query{})
-	if err != nil || len(rows) != 1 {
-		t.Fatalf("rows=%v err=%v", rows, err)
-	}
-	if rows[0].Int("views") != 0 || rows[0].Time("created_at").IsZero() {
-		t.Errorf("stored row: %v", rows[0])
-	}
+		rows, err := s.Select(ctx, "posts", store.Query{})
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("rows=%v err=%v", rows, err)
+		}
+		if rows[0].Int("views") != 0 || rows[0].Time("created_at").IsZero() {
+			t.Errorf("stored row: %v", rows[0])
+		}
+	})
 }
 
 func TestPasswordHashedAndOmitted(t *testing.T) {
