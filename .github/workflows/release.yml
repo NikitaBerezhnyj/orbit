@@ -1,0 +1,62 @@
+name: release
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build ./...
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build archives
+        env:
+          CGO_ENABLED: "0"
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          mkdir dist
+          for os in linux darwin windows; do
+            for arch in amd64 arm64; do
+              name="orbit_${version}_${os}_${arch}"
+              bin=orbit
+              [ "$os" = windows ] && bin=orbit.exe
+              mkdir "build_$name"
+              GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=${version}" -o "build_$name/$bin" ./cmd/orbit
+              if [ "$os" = windows ]; then
+                (cd "build_$name" && zip -q "../dist/$name.zip" "$bin")
+              else
+                tar -C "build_$name" -czf "dist/$name.tar.gz" "$bin"
+              fi
+            done
+          done
+          (cd dist && sha256sum * > checksums.txt)
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --title "$TAG" --generate-notes --verify-tag

@@ -95,9 +95,9 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## chore: github workflows
 
-- [ ] chore: add the check, build and release workflow
+- [x] chore: add the check, build and release workflow
   - Do: `.github/workflows/release.yml`. On push and pull request: `go vet`, `go test ./...`, `go build ./...` with the Go version from `go.mod`. On tags `v*`: build the `orbit` CLI with `CGO_ENABLED=0` for linux, darwin and windows on amd64 and arm64, inject the version with `-ldflags`, name archives `orbit_<version>_<os>_<arch>`, add a checksums file and publish them to a GitHub Release with the `gh` CLI. Least-privilege `permissions`.
   - Done when: the workflow file is valid YAML with the described jobs.
-- [ ] chore: add the website deployment workflow
+- [x] chore: add the website deployment workflow
   - Do: `.github/workflows/docs.yml`. On push to `main` touching `website/**` or `docs/ROADMAP.md`, and on manual dispatch: install Node, `npm ci` and build in `website/`, upload the Pages artifact and deploy with the official `actions/configure-pages`, `actions/upload-pages-artifact`, `actions/deploy-pages`. Permissions `pages: write`, `id-token: write`, `contents: read`.
   - Done when: the workflow file is valid YAML with the described jobs.
