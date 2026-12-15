@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
+	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
 
 // App is an Orbit application: configuration plus the HTTP routes it serves.
@@ -20,6 +21,7 @@ type App struct {
 	mux *http.ServeMux
 
 	collections []*schema.Collection
+	store       *store.Store
 }
 
 // New builds an App from .env and the environment.
@@ -73,21 +75,34 @@ func (a *App) Handler() http.Handler {
 	return logRequests(a.mux)
 }
 
-// Run dispatches the command in os.Args[1]; "serve" is the default.
+// Run dispatches the command in os.Args[1]: "serve" (the default) or "migrate".
 func (a *App) Run() error {
-	cmd := "serve"
+	cmd, args := "serve", []string(nil)
 	if len(os.Args) > 1 {
-		cmd = os.Args[1]
+		cmd, args = os.Args[1], os.Args[2:]
 	}
 	switch cmd {
 	case "serve":
 		return a.serve()
+	case "migrate":
+		return a.migrate(args, os.Stdin, os.Stdout)
 	default:
 		return fmt.Errorf("orbit: unknown command %q", cmd)
 	}
 }
 
 func (a *App) serve() error {
+	if err := a.openStore(); err != nil {
+		return err
+	}
+	defer a.store.Close()
+	pending, err := schema.Sync(context.Background(), a.store, a.collections)
+	if err != nil {
+		return err
+	}
+	if steps := pending.Steps(); len(steps) > 0 {
+		return fmt.Errorf("orbit: destructive migrations are pending, run `orbit migrate` to review and apply them:\n%s", schema.FormatSteps(steps))
+	}
 	srv := &http.Server{
 		Addr:              ":" + a.cfg.Port,
 		Handler:           a.Handler(),

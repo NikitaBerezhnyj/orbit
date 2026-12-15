@@ -1,6 +1,7 @@
 package orbit
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,5 +61,28 @@ func TestCollectionPanicsOnInvalidDeclaration(t *testing.T) {
 			}()
 			fn()
 		}()
+	}
+}
+
+func TestServeRefusesPendingDestructiveMigration(t *testing.T) {
+	path := t.TempDir() + "/orbit.db"
+	app, _ := newApp(config{Port: "0", DBPath: path, JWTSecret: testSecret})
+	app.Collection("posts", Fields{"title": String(), "body": String()})
+	if err := app.migrate(nil, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	app, _ = newApp(config{Port: "0", DBPath: path, JWTSecret: testSecret})
+	app.Collection("posts", Fields{"title": String()})
+	err := app.serve()
+	if err == nil || !strings.Contains(err.Error(), "orbit migrate") {
+		t.Fatalf("serve err: %v", err)
+	}
+	err = app.migrate(nil, nil, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "--allow-destructive") {
+		t.Fatalf("migrate without terminal: %v", err)
+	}
+	if err := app.migrate([]string{"--allow-destructive"}, nil, io.Discard); err != nil {
+		t.Fatal(err)
 	}
 }
