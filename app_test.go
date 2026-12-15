@@ -41,3 +41,24 @@ func TestJWTSecretValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectionPanicsOnInvalidDeclaration(t *testing.T) {
+	a, err := newApp(config{Port: "0", DBPath: ":memory:", JWTSecret: strings.Repeat("s", 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Collection("posts", Fields{"title": String().Required()})
+	for name, fn := range map[string]func(){
+		"duplicate": func() { a.Collection("posts", Fields{}) },
+		"bad name":  func() { a.Collection("Bad", Fields{}) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: no panic", name)
+				}
+			}()
+			fn()
+		}()
+	}
+}

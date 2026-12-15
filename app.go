@@ -10,12 +10,16 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 )
 
 // App is an Orbit application: configuration plus the HTTP routes it serves.
 type App struct {
 	cfg config
 	mux *http.ServeMux
+
+	collections []*schema.Collection
 }
 
 // New builds an App from .env and the environment.
@@ -37,6 +41,21 @@ func newApp(cfg config) (*App, error) {
 		fmt.Fprint(w, `{"status":"ok"}`)
 	})
 	return a, nil
+}
+
+// Collection declares a collection. It panics on an invalid or duplicate
+// declaration, like http.ServeMux does for a bad pattern.
+func (a *App) Collection(name string, fields Fields) {
+	c, err := schema.New(name, fields)
+	if err != nil {
+		panic(err)
+	}
+	for _, other := range a.collections {
+		if other.Name == name {
+			panic(fmt.Sprintf("orbit: collection %q declared twice", name))
+		}
+	}
+	a.collections = append(a.collections, c)
 }
 
 // Handle registers a handler for a net/http method pattern such as "GET /api/x".
