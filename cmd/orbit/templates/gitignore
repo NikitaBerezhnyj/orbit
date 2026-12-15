@@ -1,0 +1,5 @@
+.env
+.orbit/
+*.db
+*.db-shm
+*.db-wal
