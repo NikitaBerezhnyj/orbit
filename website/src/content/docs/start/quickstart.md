@@ -56,7 +56,7 @@ func main() {
 	app.Collection("posts", orbit.Fields{
 		"title":    orbit.String().Required(),
 		"body":     orbit.String(),
-		"owner_id": orbit.String().Required(),
+		"owner_id": orbit.Relation("users").Required().OnDelete(orbit.Cascade),
 	})
 	app.Read("posts", func(c *orbit.Ctx) orbit.Filter { return orbit.Allow() })
 	app.Create("posts", func(c *orbit.Ctx) bool { return c.User != nil })
