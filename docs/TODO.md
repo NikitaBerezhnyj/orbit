@@ -44,19 +44,19 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## feat: rules api and hooks
 
-- [ ] feat: add rules for collection operations
+- [x] feat: add rules for collection operations
   - Do: public `orbit.Ctx` (`User *User`, `Request *http.Request`, `DB`), `orbit.Allow()`, `orbit.Deny()`, `App.Read/Update/Delete(collection, func(*Ctx) Filter)` and `App.Create(collection, func(*Ctx) bool or Decision)`. Missing rule means deny. Rules for unknown collections are a startup error. Evaluate rules in `internal/api` and combine the resulting filter with the request filter using AND.
   - Done when: unit tests cover default deny, allow, anonymous user (`User == nil`) handling, filter combination and unknown-collection error.
   - Check: `go test ./internal/api/...`
-- [ ] feat: add auto-generated CRUD endpoints
+- [x] feat: add auto-generated CRUD endpoints
   - Do: `GET/POST /api/collections/{name}/records`, `GET/PATCH/DELETE /api/collections/{name}/records/{id}`. List supports `limit` (default 30, max 200), `offset`, `sort` (`-field` descending) and equality filters from query parameters, always ANDed with the rule filter. Responses `{"items":[...],"total":n}` for lists. JSON errors `{"error":"..."}` with 400, 401, 403, 404, 409. A record hidden by a rule returns 404; an operation denied outright returns 403 (401 if anonymous). Password fields never appear in output.
   - Done when: integration tests over `httptest` with in-memory SQLite show that user A's list excludes user B's records when the rule scopes by owner, pagination and total are correct under the filter, and update/delete outside the filter return 404.
   - Check: `go test ./internal/api/...`
-- [ ] feat: add lifecycle hooks
+- [x] feat: add lifecycle hooks
   - Do: `App.BeforeCreate/AfterCreate/BeforeUpdate/AfterUpdate/BeforeDelete/AfterDelete(collection, func(*Ctx, *Record) error)`. Multiple hooks per event run in registration order. A before-hook may modify the record; its error aborts with 400 and the message. An after-hook error is logged and does not roll back. Run create/update/delete and their before-hooks in one transaction.
   - Done when: tests cover mutation in BeforeCreate (e.g. setting `owner_id`), abort on error with nothing written, after-hook error not failing the request, and hook order.
   - Check: `go test ./internal/api/...`
-- [ ] feat: add custom routes with database access
+- [x] feat: add custom routes with database access
   - Do: `orbit.CtxFrom(r *http.Request) *Ctx` for handlers registered with `App.Handle`, so they get the current user. `Ctx.DB` exposes the store operations (Find, Insert, Update, Delete, Count with Filters) and `Raw() *sql.DB` for raw SQL. Custom routes do not bypass auth resolution but make their own authorization decisions.
   - Done when: a test registers a custom handler that reads the user and queries a collection through `Ctx.DB`.
   - Check: `go build ./... && go vet ./... && go test ./...`

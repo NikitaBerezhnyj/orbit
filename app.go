@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/NikitaBerezhnyj/orbit/internal/api"
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
@@ -24,6 +25,8 @@ type App struct {
 	collections []*schema.Collection
 	roles       auth.Roles
 	userFields  Fields
+	rules       *api.Rules
+	hooks       *api.Hooks
 	store       *store.Store
 	auth        *auth.Service
 }
@@ -41,7 +44,7 @@ func newApp(cfg config) (*App, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	a := &App{cfg: cfg, mux: http.NewServeMux()}
+	a := &App{cfg: cfg, mux: http.NewServeMux(), rules: api.NewRules(), hooks: api.NewHooks()}
 	a.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"status":"ok"}`)
@@ -99,10 +102,11 @@ func (a *App) HandleFunc(pattern string, h http.HandlerFunc) {
 
 // Handler returns the root handler, including request logging.
 func (a *App) Handler() http.Handler {
+	h := a.withCtx(a.mux)
 	if a.auth != nil {
-		return logRequests(a.auth.Middleware(a.mux))
+		h = a.auth.Middleware(h)
 	}
-	return logRequests(a.mux)
+	return logRequests(h)
 }
 
 // Run dispatches the command in os.Args[1]: "serve" (the default) or "migrate".
@@ -122,6 +126,9 @@ func (a *App) Run() error {
 }
 
 func (a *App) serve() error {
+	if err := a.validateRules(); err != nil {
+		return err
+	}
 	if err := a.openStore(); err != nil {
 		return err
 	}
@@ -198,5 +205,6 @@ func (a *App) startAuth(ctx context.Context) error {
 	}
 	svc.Routes(a.mux)
 	a.auth = svc
+	api.NewRecords(a.store, a.rules, a.hooks, append([]*schema.Collection{users}, a.collections...)...).Routes(a.mux)
 	return nil
 }

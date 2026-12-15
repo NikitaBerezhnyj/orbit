@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -180,13 +181,62 @@ func (c *Collection) build(in map[string]any, create bool) (store.Record, error)
 
 func has(m map[string]any, k string) bool { _, ok := m[k]; return ok }
 
-// Public returns a copy of rec without password fields, for API output.
+// Public returns a copy of rec without password fields, for API output. Bool
+// columns come back from SQLite as integers and are turned into booleans.
 func (c *Collection) Public(rec store.Record) store.Record {
 	out := make(store.Record, len(rec))
 	for k, v := range rec {
-		if f := c.Fields[k]; f == nil || f.kind != kindPassword {
+		f := c.Fields[k]
+		switch {
+		case f == nil:
+			out[k] = v
+		case f.kind == kindPassword:
+		case f.kind == kindBool:
+			if n, ok := v.(int64); ok {
+				v = n != 0
+			}
+			out[k] = v
+		default:
 			out[k] = v
 		}
 	}
 	return out
+}
+
+// Sortable reports whether name may be used to sort or filter: any column except passwords.
+func (c *Collection) Sortable(name string) bool {
+	if reserved[name] {
+		return true
+	}
+	f := c.Fields[name]
+	return f != nil && f.kind != kindPassword
+}
+
+// ParseQuery converts a query string value to the stored type of the field name.
+func (c *Collection) ParseQuery(name, s string) (any, error) {
+	if !c.Sortable(name) {
+		return nil, fmt.Errorf("%s is not a field that can be filtered", name)
+	}
+	f := c.Fields[name]
+	if f == nil {
+		return s, nil
+	}
+	var v any
+	var err error
+	switch f.kind {
+	case kindInt:
+		v, err = strconv.ParseInt(s, 10, 64)
+	case kindFloat:
+		v, err = strconv.ParseFloat(s, 64)
+	case kindBool:
+		v, err = strconv.ParseBool(s)
+	case kindTime:
+		v, err = f.coerce(s)
+	default:
+		return s, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s must be a valid %s", name, f.typeName())
+	}
+	return v, nil
 }

@@ -1,0 +1,39 @@
+package orbit
+
+import (
+	"errors"
+
+	"github.com/NikitaBerezhnyj/orbit/internal/api"
+	"github.com/NikitaBerezhnyj/orbit/internal/auth"
+)
+
+// Ctx describes the current request for rules and hooks. User is nil when the request is anonymous.
+type Ctx = api.Ctx
+
+// Read sets the read rule of a collection. Only records matching the returned filter are visible.
+func (a *App) Read(collection string, rule func(*Ctx) Filter) {
+	a.rules.Set(api.Read, collection, rule)
+}
+
+// Update sets the update rule of a collection. Only records matching the returned filter can be changed.
+func (a *App) Update(collection string, rule func(*Ctx) Filter) {
+	a.rules.Set(api.Update, collection, rule)
+}
+
+// Delete sets the delete rule of a collection. Only records matching the returned filter can be deleted.
+func (a *App) Delete(collection string, rule func(*Ctx) Filter) {
+	a.rules.Set(api.Delete, collection, rule)
+}
+
+// Create sets the create rule of a collection. Without a rule every operation is denied.
+func (a *App) Create(collection string, rule func(*Ctx) bool) {
+	a.rules.SetCreate(collection, rule)
+}
+
+func (a *App) validateRules() error {
+	names := []string{auth.UsersCollection}
+	for _, c := range a.collections {
+		names = append(names, c.Name)
+	}
+	return errors.Join(a.rules.Validate(names), a.hooks.Validate(names))
+}
