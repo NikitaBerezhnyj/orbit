@@ -63,7 +63,7 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## feat: cli and dev mode
 
-- [ ] feat: add the orbit CLI with init, start and migrate
+- [x] feat: add the orbit CLI with init, start and migrate
   - Do: `cmd/orbit`. `orbit init <module>` scaffolds a Project in the current or a new directory: `go.mod`, `main.go` with one example collection, rules and hook, `.env` containing a generated random `JWT_SECRET`, `.env.example`, `.gitignore`, a multi-stage `Dockerfile` (CGO off, alpine runtime, ports and volume for the SQLite file) and `docker-compose.yaml`, then runs `go mod tidy`. `orbit start` runs `go build -o .orbit/app .` in the Project and executes it with `serve`; `orbit migrate [flags]` builds and runs it with `migrate` and passes flags and the terminal through. Forward SIGINT to the child. Clear errors when not in a Go module.
   - Done when: a test scaffolds into a temp directory, adds a `replace` to the local checkout, builds the result and gets 200 from `/health` after `orbit start` logic runs on a free port.
   - Check: `go test ./cmd/orbit/...`
