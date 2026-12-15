@@ -4,6 +4,7 @@ Self-hosted backend platform for Go: a library plus a CLI. A user writes a small
 
 ## Commands
 - Build/check: `go build ./... && go vet ./... && go test ./...`
+- PostgreSQL tests need `ORBIT_TEST_PG_URL` (see docs/PROGRESS.md); they skip when it is unset and fail when `ORBIT_REQUIRE_PG=1`.
 - Run the CLI: `go run ./cmd/orbit <command>`
 - Website (after the website tasks): `npm --prefix website install && npm --prefix website run build`
 
@@ -17,7 +18,7 @@ Self-hosted backend platform for Go: a library plus a CLI. A user writes a small
 ## Conventions
 - `main` is merged only by the user, or when the user asks. Work happens on `type/description` branches cut from `dev` and merged back into `dev`.
 - Commit messages are one Conventional Commits subject (`feat: ...`), nothing else: no body, no trailers, no co-author or AI attribution.
-- Go 1.25, no CGO (SQLite driver is `modernc.org/sqlite`). Standard library first; a new dependency needs a reason. Allowed for v0.1: `modernc.org/sqlite`, `golang-jwt/jwt/v5`, `golang.org/x/crypto`, `fsnotify`, `godotenv`.
+- Go 1.25, no CGO (SQLite driver is `modernc.org/sqlite`). Standard library first; a new dependency needs a reason. Allowed for v0.1: `modernc.org/sqlite`, `golang-jwt/jwt/v5`, `golang.org/x/crypto`, `fsnotify`, `godotenv`, and for v0.2 `github.com/jackc/pgx/v5` (stdlib driver only).
 - HTTP uses `net/http` with Go 1.22+ method patterns; no router library.
 - Tests: standard `testing`, `httptest`, in-memory SQLite. Test behaviour users depend on (rules, auth, migrations), not wiring.
 - No comments unless they explain a non-obvious why. No speculative options or extension points.

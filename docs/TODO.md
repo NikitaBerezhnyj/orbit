@@ -101,3 +101,69 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 - [x] chore: add the website deployment workflow
   - Do: `.github/workflows/docs.yml`. On push to `main` touching `website/**` or `docs/ROADMAP.md`, and on manual dispatch: install Node, `npm ci` and build in `website/`, upload the Pages artifact and deploy with the official `actions/configure-pages`, `actions/upload-pages-artifact`, `actions/deploy-pages`. Permissions `pages: write`, `id-token: write`, `contents: read`.
   - Done when: the workflow file is valid YAML with the described jobs.
+
+# v0.2
+
+Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API and configuration may change freely (no users yet). PostgreSQL tests are only meaningful with `ORBIT_TEST_PG_URL` and `ORBIT_REQUIRE_PG=1` set (see docs/PROGRESS.md); when a task touches database behaviour, run the affected suites against both databases.
+
+## feat: database dialects and postgresql
+
+- [ ] refactor: add the store dialect and the DB_URL setting
+  - Do: introduce `store.Dialect` (placeholder rebinding, column types, schema inspection returning neutral structs, SQL for migration steps, error classification as unique, foreign key or other) with the SQLite implementation extracted from the current code (`internal/store`, `internal/schema/migrate.go`, `internal/auth/roles.go`). `Store` owns the dialect and rebinds in its exec and query wrappers only. `store.Open` takes a `DB_URL`: `sqlite:<path>` (including `sqlite::memory:`), `postgres://` and `postgresql://` are recognised, anything else is an error that lists the accepted forms. Replace `INSERT OR IGNORE` with `ON CONFLICT DO NOTHING`. Config: `DB_URL` default `sqlite:./orbit.db`, remove `DB_PATH` everywhere (config.go, `.env.example`, scaffold templates under `cmd/orbit/templates`, `examples/blog` test, README, `website/src/content/docs` pages). The API layer asks the dialect to classify errors instead of matching SQLite text. Behaviour on SQLite must not change. Do not add the PostgreSQL implementation yet.
+  - Done when: all existing tests pass unchanged apart from the setting rename; `DB_URL` parsing has table tests including invalid values; no `DB_PATH` remains outside git history.
+  - Check: `go build ./... && go vet ./... && go test ./...`
+- [ ] feat: add the PostgreSQL dialect
+  - Do: `internal/store/postgres.go` using `github.com/jackc/pgx/v5/stdlib` (pure Go). Placeholder rebinding that ignores quoted text, types (TEXT, BIGINT, DOUBLE PRECISION, BOOLEAN, time stays RFC3339 UTC TEXT), introspection through `information_schema` and `pg_indexes`, native `ALTER TABLE` for add, drop and type change, auto-increment key for `_orbit_migrations`, error classification via `pgconn.PgError` codes 23505 and 23503. Make `Record.Bool` and the other getters accept what PostgreSQL returns. Add a test helper that yields every available store (SQLite memory, and PostgreSQL when `ORBIT_TEST_PG_URL` is set, each test in its own throwaway schema, dropped afterwards; fail instead of skip when `ORBIT_REQUIRE_PG=1`) and run the store and schema suites through it, including migrations with destructive steps and data surviving them.
+  - Done when: the store and schema suites pass on SQLite and on PostgreSQL; a migration test proves a type change and a column drop on PostgreSQL without table rebuild.
+  - Check: `go test ./internal/store/... ./internal/schema/...`
+- [ ] test: run the auth and API suites on both databases
+  - Do: switch the tests in `internal/auth`, `internal/api` and `examples/blog` to the same all-stores helper and fix every portability bug it reveals (sorting, booleans, timestamps, transaction behaviour, unique and foreign-key error mapping to 409 and 400).
+  - Done when: the suites pass on both databases.
+  - Check: `go test ./internal/auth/... ./internal/api/... ./examples/...`
+
+## feat: relations
+
+- [ ] feat: add relation fields with foreign keys
+  - Do: `orbit.Relation("collection")` with `.Required()` and `.OnDelete(orbit.Cascade | orbit.SetNull | orbit.Restrict)` (default Restrict; `SetNull` on a required relation is a declaration error). Real `FOREIGN KEY` on both dialects, a self-reference is allowed, other cycles are an error at declaration. Migrations create collections in dependency order, treat adding or changing a relation like other schema changes (adding a required relation to a non-empty collection is destructive), and make `users.role_id` a real foreign key to the roles table. CRUD maps a missing target to 400 and a Restrict violation to 409. Convert `posts.owner_id` in `examples/blog` to a relation to `users`. No joins, no expand.
+  - Done when: tests cover each delete policy, missing target, order of creation, cycle rejection, migration of an existing table, on both databases.
+  - Check: `go test ./internal/schema/... ./internal/api/... ./examples/...`
+
+## feat: mailer password reset and email verification
+
+- [ ] feat: add the Mailer interface with SMTP and development delivery
+  - Do: `orbit.Mailer` (`Send(ctx, Message) error`, `Message` with To, Subject, Text), SMTP implementation in `internal/mail` over `net/smtp` with STARTTLS from `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, log delivery when `ENV=development` and SMTP is unset, `App.Mailer(m)` to replace it. Production without SMTP leaves mail disabled and logs one warning at startup. Add the variables to `.env.example` and the scaffold templates.
+  - Done when: tests cover SMTP against a minimal in-test server (message content, auth, failure), the development fallback, and the disabled state.
+  - Check: `go test ./internal/mail/... ./...`
+- [ ] feat: add password reset
+  - Do: `_orbit_tokens` table (purpose, sha256 hash, user id, expiry, used) shared with verification; `POST /api/auth/forgot-password` always 200 with the same response for unknown emails; `POST /api/auth/reset-password` (token, new password with the existing validation); tokens are 32 random bytes, single use, 1 hour; success revokes all sessions of the user; endpoints answer 404 when mail is disabled. The email contains a link built from a new `APP_URL` setting (default `http://localhost:<PORT>`), carrying the token.
+  - Done when: tests cover the full flow with a fake Mailer, expired and reused tokens, unknown email indistinguishable from a known one, sessions revoked, disabled mail.
+  - Check: `go test ./internal/auth/...`
+- [ ] feat: add email verification
+  - Do: `users.verified` bool (default false), `POST /api/auth/request-verification` (authenticated, resends) and `POST /api/auth/verify`, token purpose `verify` valid 24 hours, a verification mail at registration when mail is available, `User.Verified` visible to rules through `Ctx.User`. Clients cannot set `verified` through the CRUD API or registration.
+  - Done when: tests cover registration mail, verify, expired and wrong-purpose tokens, `Verified` in a rule, and that clients cannot set the flag.
+  - Check: `go test ./internal/auth/... ./internal/api/...`
+
+## feat: auth rate limiting
+
+- [ ] feat: add rate limiting for auth endpoints
+  - Do: `internal/ratelimit` token bucket keyed by client IP and route, applied to `/api/auth/*`, default 10 requests per minute, `App.RateLimit(n int, per time.Duration)` to change or disable (`n <= 0`), 429 with `Retry-After`, `TRUST_PROXY=true` reads the first `X-Forwarded-For` address, otherwise the connection address. Idle buckets are evicted so memory stays bounded.
+  - Done when: tests with a fake clock cover limiting, refill, per-route and per-IP separation, proxy header handling and eviction.
+  - Check: `go test ./internal/ratelimit/... ./...`
+
+## chore: postgresql deployment and ci
+
+- [ ] chore: add PostgreSQL to the scaffold and to CI
+  - Do: the scaffolded `docker-compose.yaml` gets a `postgres` profile (database service with healthcheck and volume, app `DB_URL` example), `.env.example` shows both `DB_URL` forms. `.github/workflows/release.yml` `check` job gets a `postgres:16-alpine` service container and sets `ORBIT_TEST_PG_URL` and `ORBIT_REQUIRE_PG=1`. Make sure the scaffold test still passes.
+  - Done when: the scaffold output contains the profile, the workflow runs the suites against PostgreSQL.
+  - Check: `go test ./cmd/orbit/...`
+
+## docs: v0.2 documentation and release
+
+- [ ] docs: update the website and README for v0.2
+  - Do: new or updated pages: databases (DB_URL forms, differences, raw SQL caveat, no data transfer), relations, password reset and email verification with the Mailer and SMTP configuration, rate limiting, configuration reference (`DB_URL`, SMTP_*, APP_URL, TRUST_PROXY), deployment (PostgreSQL profile), migrations (relations), roadmap page from docs/ROADMAP.md. Update README. Every code sample is checked against the real API or `examples/blog`.
+  - Done when: the site builds and no page mentions `DB_PATH`.
+  - Check: `npm --prefix website install && npm --prefix website run build`
+- [ ] chore: bump the version to 0.2.0
+  - Do: set `VERSION` to `0.2.0`. Make sure docs/ROADMAP.md no longer lists v0.2 as planned work and the SPEC "Current state" says v0.2 is released.
+  - Done when: `VERSION` is `0.2.0`.
+  - Check: `go build ./... && go vet ./...`
