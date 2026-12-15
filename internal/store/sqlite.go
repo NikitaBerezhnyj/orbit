@@ -77,6 +77,15 @@ func (sqliteDialect) Columns(ctx context.Context, s *Store, table string) (map[s
 	for _, r := range info {
 		cols[r.String("name")] = Column{Type: ColumnType(strings.ToUpper(r.String("type"))), NotNull: r.Int("notnull") != 0}
 	}
+	fks, err := s.Rows(ctx, "PRAGMA foreign_key_list("+quote(table)+")")
+	if err != nil {
+		return nil, err
+	}
+	for _, fk := range fks {
+		c := cols[fk.String("from")]
+		c.Ref = &Ref{Table: fk.String("table"), OnDelete: strings.ToUpper(fk.String("on_delete"))}
+		cols[fk.String("from")] = c
+	}
 	idx, err := s.Rows(ctx, "PRAGMA index_list("+quote(table)+")")
 	if err != nil {
 		return nil, err

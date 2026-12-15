@@ -99,6 +99,22 @@ func (postgresDialect) Columns(ctx context.Context, s *Store, table string) (map
 		}
 		cols[r.String("column_name")] = Column{Type: t, NotNull: r.String("is_nullable") == "NO"}
 	}
+	fks, err := s.Rows(ctx, `SELECT a.attname::text AS col, rt.relname::text AS ref_table, c.confdeltype::text AS action
+FROM pg_constraint c
+JOIN pg_class t ON t.oid = c.conrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+JOIN pg_class rt ON rt.oid = c.confrelid
+JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+WHERE c.contype = 'f' AND array_length(c.conkey, 1) = 1 AND n.nspname = current_schema() AND t.relname = ?`, table)
+	if err != nil {
+		return nil, err
+	}
+	actions := map[string]string{"c": "CASCADE", "n": "SET NULL", "r": "RESTRICT", "a": "NO ACTION"}
+	for _, fk := range fks {
+		c := cols[fk.String("col")]
+		c.Ref = &Ref{Table: fk.String("ref_table"), OnDelete: actions[fk.String("action")]}
+		cols[fk.String("col")] = c
+	}
 	idx, err := s.Rows(ctx, "SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ?", table)
 	if err != nil {
 		return nil, err
@@ -124,6 +140,10 @@ func (d postgresDialect) Alter(table string, ops []AlterOp) ([]Stmt, bool) {
 	for _, op := range ops {
 		c := quote(op.Column)
 		constraint := quote(table + "_" + op.Column + "_key")
+		fk := quote(table + "_" + op.Column + "_fkey")
+		addRef := func(r *Ref) {
+			add("ALTER TABLE %s ADD CONSTRAINT %s FOREIGN KEY (%s) REFERENCES %s (\"id\") ON DELETE %s", t, fk, c, quote(r.Table), r.OnDelete)
+		}
 		switch op.Kind {
 		case AddColumn:
 			out = append(out, d.AddColumn(table, op.Column, op.Type))
@@ -136,6 +156,13 @@ func (d postgresDialect) Alter(table string, ops []AlterOp) ([]Stmt, bool) {
 			if op.Unique {
 				add("ALTER TABLE %s ADD CONSTRAINT %s UNIQUE (%s)", t, constraint, c)
 			}
+			if op.Ref != nil {
+				addRef(op.Ref)
+			}
+		case AddRef:
+			addRef(op.Ref)
+		case DropRef:
+			add("ALTER TABLE %s DROP CONSTRAINT %s", t, fk)
 		case SetType:
 			target := d.TypeSQL(op.Type)
 			using := fmt.Sprintf("CAST(%s AS %s)", c, target)
@@ -167,7 +194,9 @@ func (d postgresDialect) Alter(table string, ops []AlterOp) ([]Stmt, bool) {
 	return out, true
 }
 
-func (postgresDialect) RebuildTable(Rebuild) []Stmt { panic("store: PostgreSQL alters tables in place") }
+func (postgresDialect) RebuildTable(Rebuild) []Stmt {
+	panic("store: PostgreSQL alters tables in place")
+}
 
 func (postgresDialect) Classify(err error) ErrorKind {
 	var pg *pgconn.PgError
