@@ -16,6 +16,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	orbitmail "github.com/NikitaBerezhnyj/orbit/internal/mail"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
@@ -35,6 +36,9 @@ type Service struct {
 	Secret     []byte
 	AccessTTL  time.Duration
 	RefreshTTL time.Duration
+	// Mailer is nil when mail is disabled; the mail endpoints then answer 404.
+	Mailer orbitmail.Mailer
+	AppURL string
 
 	now       func() time.Time
 	dummyHash string
@@ -53,11 +57,12 @@ func NewService(s *store.Store, users *schema.Collection, def Role, secret strin
 	}, nil
 }
 
-// Init creates the session tables.
+// Init creates the session and token tables.
 func (a *Service) Init(ctx context.Context) error {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS _orbit_sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS _orbit_refresh_tokens (hash TEXT PRIMARY KEY, session_id TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, expires_at TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS _orbit_tokens (hash TEXT PRIMARY KEY, purpose TEXT NOT NULL, user_id TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, expires_at TEXT NOT NULL)`,
 	} {
 		if err := a.Store.Exec(ctx, q); err != nil {
 			return err
@@ -73,6 +78,10 @@ func (a *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/refresh", a.refresh)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/auth/me", a.me)
+	mux.HandleFunc("POST /api/auth/forgot-password", a.forgotPassword)
+	mux.HandleFunc("POST /api/auth/reset-password", a.resetPassword)
+	mux.HandleFunc("POST /api/auth/request-verification", a.requestVerification)
+	mux.HandleFunc("POST /api/auth/verify", a.verify)
 }
 
 type userKey struct{}
@@ -165,6 +174,9 @@ func (a *Service) register(w http.ResponseWriter, r *http.Request) {
 		// A duplicate email is indistinguishable from any other failure.
 		writeError(w, http.StatusBadRequest, "registration failed")
 		return
+	}
+	if a.Mailer != nil {
+		go a.sendVerification(context.WithoutCancel(r.Context()), rec.String("id"), email)
 	}
 	a.issue(w, r.Context(), http.StatusCreated, rec)
 }

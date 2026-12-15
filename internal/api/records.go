@@ -113,6 +113,10 @@ func (rc *Records) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if err := rejectVerified(col.Name, in); err != nil {
+		writeInputError(w, err)
+		return
+	}
 	rec, err := col.ForCreate(in)
 	if err != nil {
 		writeInputError(w, err)
@@ -146,6 +150,10 @@ func (rc *Records) update(w http.ResponseWriter, r *http.Request) {
 	}
 	in, ok := readBody(w, r)
 	if !ok {
+		return
+	}
+	if err := rejectVerified(col.Name, in); err != nil {
+		writeInputError(w, err)
 		return
 	}
 	rec, err := col.ForUpdate(in)
@@ -356,4 +364,11 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 func serverError(w http.ResponseWriter, err error) {
 	log.Printf("api: %v", err)
 	writeError(w, http.StatusInternalServerError, "internal error")
+}
+
+func rejectVerified(collection string, in map[string]any) error {
+	if _, set := in["verified"]; collection == auth.UsersCollection && set {
+		return schema.ValidationError{"verified": "cannot be set"}
+	}
+	return nil
 }
