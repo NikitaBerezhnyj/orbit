@@ -17,7 +17,20 @@ const (
 	kindBool
 	kindTime
 	kindPassword
+	kindRelation
 )
+
+// OnDelete is what happens to a record when the record its relation points to
+// is deleted.
+type OnDelete int
+
+const (
+	Restrict OnDelete = iota
+	Cascade
+	SetNull
+)
+
+func (o OnDelete) sql() string { return [...]string{"RESTRICT", "CASCADE", "SET NULL"}[o] }
 
 // Field describes one column of a collection. Build it with String, Int, Float,
 // Bool, Time or Password and refine it with Required, Unique and Default.
@@ -26,6 +39,8 @@ type Field struct {
 	required bool
 	unique   bool
 	def      any
+	target   string
+	onDelete OnDelete
 }
 
 func String() *Field   { return &Field{kind: kindString} }
@@ -35,8 +50,23 @@ func Bool() *Field     { return &Field{kind: kindBool} }
 func Time() *Field     { return &Field{kind: kindTime} }
 func Password() *Field { return &Field{kind: kindPassword} }
 
+// Relation is a field holding the id of a record of the target collection,
+// backed by a foreign key.
+func Relation(target string) *Field { return &Field{kind: kindRelation, target: target} }
+
 func (f *Field) Required() *Field { f.required = true; return f }
 func (f *Field) Unique() *Field   { f.unique = true; return f }
+
+// OnDelete sets what happens when the referenced record is deleted. Restrict is
+// the default.
+func (f *Field) OnDelete(o OnDelete) *Field { f.onDelete = o; return f }
+
+func (f *Field) ref() *store.Ref {
+	if f.kind != kindRelation {
+		return nil
+	}
+	return &store.Ref{Table: f.target, OnDelete: f.onDelete.sql()}
+}
 
 // Default sets the value used on create when the input has none. A value of the
 // wrong type is reported when the collection is declared.
@@ -55,13 +85,13 @@ func (f *Field) columnType() store.ColumnType {
 }
 
 func (f *Field) typeName() string {
-	return [...]string{"string", "int", "float", "bool", "time", "password"}[f.kind]
+	return [...]string{"string", "int", "float", "bool", "time", "password", "relation"}[f.kind]
 }
 
 // coerce converts a decoded JSON (or Go) value to the field's stored type.
 func (f *Field) coerce(v any) (any, error) {
 	switch f.kind {
-	case kindString, kindPassword:
+	case kindString, kindPassword, kindRelation:
 		if s, ok := v.(string); ok {
 			return s, nil
 		}
