@@ -80,6 +80,8 @@ func (a *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/me", a.me)
 	mux.HandleFunc("POST /api/auth/forgot-password", a.forgotPassword)
 	mux.HandleFunc("POST /api/auth/reset-password", a.resetPassword)
+	mux.HandleFunc("POST /api/auth/request-verification", a.requestVerification)
+	mux.HandleFunc("POST /api/auth/verify", a.verify)
 }
 
 type userKey struct{}
@@ -172,6 +174,9 @@ func (a *Service) register(w http.ResponseWriter, r *http.Request) {
 		// A duplicate email is indistinguishable from any other failure.
 		writeError(w, http.StatusBadRequest, "registration failed")
 		return
+	}
+	if a.Mailer != nil {
+		go a.sendVerification(context.WithoutCancel(r.Context()), rec.String("id"), email)
 	}
 	a.issue(w, r.Context(), http.StatusCreated, rec)
 }

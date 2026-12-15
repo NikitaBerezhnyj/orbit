@@ -7,7 +7,10 @@ import (
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
 
-const purposeReset = "reset"
+const (
+	purposeReset  = "reset"
+	purposeVerify = "verify"
+)
 
 // issueToken stores a single-use token for the user and returns the raw value.
 func (a *Service) issueToken(ctx context.Context, purpose, userID string, ttl time.Duration) (string, error) {
