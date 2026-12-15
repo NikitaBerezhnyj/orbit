@@ -37,6 +37,14 @@ func TestInitAndStart(t *testing.T) {
 			t.Errorf("missing %s", f)
 		}
 	}
+	compose, _ := os.ReadFile(filepath.Join(dir, "docker-compose.yaml"))
+	if !strings.Contains(string(compose), "profiles: [postgres]") || !strings.Contains(string(compose), "pg_isready") {
+		t.Errorf("compose has no postgres profile: %s", compose)
+	}
+	example, _ := os.ReadFile(filepath.Join(dir, ".env.example"))
+	if !strings.Contains(string(example), "DB_URL=sqlite:") || !strings.Contains(string(example), "DB_URL=postgres://") {
+		t.Errorf(".env.example lacks both DB_URL forms: %s", example)
+	}
 	env, _ := os.ReadFile(filepath.Join(dir, ".env"))
 	if !strings.Contains(string(env), "JWT_SECRET=") || strings.Contains(string(env), "JWT_SECRET=\n") {
 		t.Fatalf("no generated secret: %s", env)
