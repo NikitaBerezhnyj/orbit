@@ -134,7 +134,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `orbit.Mailer` (`Send(ctx, Message) error`, `Message` with To, Subject, Text), SMTP implementation in `internal/mail` over `net/smtp` with STARTTLS from `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, log delivery when `ENV=development` and SMTP is unset, `App.Mailer(m)` to replace it. Production without SMTP leaves mail disabled and logs one warning at startup. Add the variables to `.env.example` and the scaffold templates.
   - Done when: tests cover SMTP against a minimal in-test server (message content, auth, failure), the development fallback, and the disabled state.
   - Check: `go test ./internal/mail/... ./...`
-- [ ] feat: add password reset
+- [x] feat: add password reset
   - Do: `_orbit_tokens` table (purpose, sha256 hash, user id, expiry, used) shared with verification; `POST /api/auth/forgot-password` always 200 with the same response for unknown emails; `POST /api/auth/reset-password` (token, new password with the existing validation); tokens are 32 random bytes, single use, 1 hour; success revokes all sessions of the user; endpoints answer 404 when mail is disabled. The email contains a link built from a new `APP_URL` setting (default `http://localhost:<PORT>`), carrying the token.
   - Done when: tests cover the full flow with a fake Mailer, expired and reused tokens, unknown email indistinguishable from a known one, sessions revoked, disabled mail.
   - Check: `go test ./internal/auth/...`
