@@ -130,7 +130,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: mailer password reset and email verification
 
-- [ ] feat: add the Mailer interface with SMTP and development delivery
+- [x] feat: add the Mailer interface with SMTP and development delivery
   - Do: `orbit.Mailer` (`Send(ctx, Message) error`, `Message` with To, Subject, Text), SMTP implementation in `internal/mail` over `net/smtp` with STARTTLS from `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, log delivery when `ENV=development` and SMTP is unset, `App.Mailer(m)` to replace it. Production without SMTP leaves mail disabled and logs one warning at startup. Add the variables to `.env.example` and the scaffold templates.
   - Done when: tests cover SMTP against a minimal in-test server (message content, auth, failure), the development fallback, and the disabled state.
   - Check: `go test ./internal/mail/... ./...`
