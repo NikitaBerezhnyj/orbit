@@ -116,7 +116,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `internal/store/postgres.go` using `github.com/jackc/pgx/v5/stdlib` (pure Go). Placeholder rebinding that ignores quoted text, types (TEXT, BIGINT, DOUBLE PRECISION, BOOLEAN, time stays RFC3339 UTC TEXT), introspection through `information_schema` and `pg_indexes`, native `ALTER TABLE` for add, drop and type change, auto-increment key for `_orbit_migrations`, error classification via `pgconn.PgError` codes 23505 and 23503. Make `Record.Bool` and the other getters accept what PostgreSQL returns. Add a test helper that yields every available store (SQLite memory, and PostgreSQL when `ORBIT_TEST_PG_URL` is set, each test in its own throwaway schema, dropped afterwards; fail instead of skip when `ORBIT_REQUIRE_PG=1`) and run the store and schema suites through it, including migrations with destructive steps and data surviving them.
   - Done when: the store and schema suites pass on SQLite and on PostgreSQL; a migration test proves a type change and a column drop on PostgreSQL without table rebuild.
   - Check: `go test ./internal/store/... ./internal/schema/...`
-- [ ] test: run the auth and API suites on both databases
+- [x] test: run the auth and API suites on both databases
   - Do: switch the tests in `internal/auth`, `internal/api` and `examples/blog` to the same all-stores helper and fix every portability bug it reveals (sorting, booleans, timestamps, transaction behaviour, unique and foreign-key error mapping to 409 and 400).
   - Done when: the suites pass on both databases.
   - Check: `go test ./internal/auth/... ./internal/api/... ./examples/...`

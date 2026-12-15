@@ -7,17 +7,13 @@ import (
 
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
+	"github.com/NikitaBerezhnyj/orbit/internal/store/storetest"
 )
 
 var ctx = context.Background()
 
-func setup(t *testing.T, extra schema.Fields) *store.Store {
+func setup(t *testing.T, s *store.Store, extra schema.Fields) {
 	t.Helper()
-	s, err := store.Open("sqlite::memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
 	users, err := Users(extra)
 	if err != nil {
 		t.Fatal(err)
@@ -25,7 +21,6 @@ func setup(t *testing.T, extra schema.Fields) *store.Store {
 	if err := schema.Migrate(ctx, s, []*schema.Collection{users}, schema.Options{}); err != nil {
 		t.Fatal(err)
 	}
-	return s
 }
 
 func roleIDs(t *testing.T, s *store.Store) []string {
@@ -72,96 +67,104 @@ func TestValidate(t *testing.T) {
 }
 
 func TestSyncRejectsInvalidRoles(t *testing.T) {
-	s := setup(t, nil)
-	r := Roles{Declared: []Role{"admin"}, Default: "user"}
-	if _, err := r.Sync(ctx, s); err == nil || !strings.Contains(err.Error(), "default role") {
-		t.Fatalf("got %v", err)
-	}
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		setup(t, s, nil)
+		r := Roles{Declared: []Role{"admin"}, Default: "user"}
+		if _, err := r.Sync(ctx, s); err == nil || !strings.Contains(err.Error(), "default role") {
+			t.Fatalf("got %v", err)
+		}
+	})
 }
 
 func TestSyncAddsAndRemovesUnusedRoles(t *testing.T) {
-	s := setup(t, nil)
-	r := Roles{Declared: []Role{"admin", "user"}, Default: "user"}
-	held, err := r.Sync(ctx, s)
-	if err != nil || len(held.Steps()) != 0 {
-		t.Fatalf("held %v err %v", held.Steps(), err)
-	}
-	if got := roleIDs(t, s); strings.Join(got, ",") != "admin,user" {
-		t.Fatalf("roles %v", got)
-	}
-	r = Roles{Declared: []Role{"user", "editor"}, Default: "user"}
-	held, err = r.Sync(ctx, s)
-	if err != nil || len(held.Steps()) != 0 {
-		t.Fatalf("held %v err %v", held.Steps(), err)
-	}
-	if got := roleIDs(t, s); strings.Join(got, ",") != "editor,user" {
-		t.Fatalf("roles %v", got)
-	}
-	if _, err := r.Sync(ctx, s); err != nil {
-		t.Fatalf("sync is not idempotent: %v", err)
-	}
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		setup(t, s, nil)
+		r := Roles{Declared: []Role{"admin", "user"}, Default: "user"}
+		held, err := r.Sync(ctx, s)
+		if err != nil || len(held.Steps()) != 0 {
+			t.Fatalf("held %v err %v", held.Steps(), err)
+		}
+		if got := roleIDs(t, s); strings.Join(got, ",") != "admin,user" {
+			t.Fatalf("roles %v", got)
+		}
+		r = Roles{Declared: []Role{"user", "editor"}, Default: "user"}
+		held, err = r.Sync(ctx, s)
+		if err != nil || len(held.Steps()) != 0 {
+			t.Fatalf("held %v err %v", held.Steps(), err)
+		}
+		if got := roleIDs(t, s); strings.Join(got, ",") != "editor,user" {
+			t.Fatalf("roles %v", got)
+		}
+		if _, err := r.Sync(ctx, s); err != nil {
+			t.Fatalf("sync is not idempotent: %v", err)
+		}
+	})
 }
 
 func TestRemovingRoleInUseIsDestructive(t *testing.T) {
-	s := setup(t, nil)
-	both := Roles{Declared: []Role{"admin", "user"}, Default: "user"}
-	if _, err := both.Sync(ctx, s); err != nil {
-		t.Fatal(err)
-	}
-	addUser(t, s, "a@x.io", "admin")
-	addUser(t, s, "b@x.io", "user")
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		setup(t, s, nil)
+		both := Roles{Declared: []Role{"admin", "user"}, Default: "user"}
+		if _, err := both.Sync(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		addUser(t, s, "a@x.io", "admin")
+		addUser(t, s, "b@x.io", "user")
 
-	only := Roles{Declared: []Role{"user"}, Default: "user"}
-	held, err := only.Sync(ctx, s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	steps := held.Steps()
-	if len(steps) != 1 || !steps[0].Destructive || !strings.Contains(steps[0].Description, `"admin"`) {
-		t.Fatalf("steps %+v", steps)
-	}
-	if n, _ := s.Count(ctx, "users", nil); n != 2 {
-		t.Fatalf("users deleted before confirmation: %d", n)
-	}
-	if got := roleIDs(t, s); strings.Join(got, ",") != "admin,user" {
-		t.Fatalf("role removed before confirmation: %v", got)
-	}
+		only := Roles{Declared: []Role{"user"}, Default: "user"}
+		held, err := only.Sync(ctx, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		steps := held.Steps()
+		if len(steps) != 1 || !steps[0].Destructive || !strings.Contains(steps[0].Description, `"admin"`) {
+			t.Fatalf("steps %+v", steps)
+		}
+		if n, _ := s.Count(ctx, "users", nil); n != 2 {
+			t.Fatalf("users deleted before confirmation: %d", n)
+		}
+		if got := roleIDs(t, s); strings.Join(got, ",") != "admin,user" {
+			t.Fatalf("role removed before confirmation: %v", got)
+		}
 
-	err = schema.Resolve(ctx, s, held, schema.Options{})
-	if err == nil || !strings.Contains(err.Error(), "--allow-destructive") {
-		t.Fatalf("got %v", err)
-	}
-	if err := schema.Resolve(ctx, s, held, schema.Options{AllowDestructive: true}); err != nil {
-		t.Fatal(err)
-	}
-	if n, _ := s.Count(ctx, "users", nil); n != 1 {
-		t.Fatalf("users %d", n)
-	}
-	if got := roleIDs(t, s); strings.Join(got, ",") != "user" {
-		t.Fatalf("roles %v", got)
-	}
+		err = schema.Resolve(ctx, s, held, schema.Options{})
+		if err == nil || !strings.Contains(err.Error(), "--allow-destructive") {
+			t.Fatalf("got %v", err)
+		}
+		if err := schema.Resolve(ctx, s, held, schema.Options{AllowDestructive: true}); err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := s.Count(ctx, "users", nil); n != 1 {
+			t.Fatalf("users %d", n)
+		}
+		if got := roleIDs(t, s); strings.Join(got, ",") != "user" {
+			t.Fatalf("roles %v", got)
+		}
+	})
 }
 
 func TestUserFieldExtension(t *testing.T) {
-	s := setup(t, schema.Fields{"name": schema.String().Required()})
-	users, _ := Users(schema.Fields{"name": schema.String().Required()})
-	if _, err := users.ForCreate(map[string]any{"email": "a@x.io", "password": "pw", "role_id": "user"}); err == nil {
-		t.Fatal("extra required field not enforced")
-	}
-	rec, err := users.ForCreate(map[string]any{"email": "a@x.io", "password": "pw", "role_id": "user", "name": "Ann"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Insert(ctx, "users", rec); err != nil {
-		t.Fatal(err)
-	}
-	rec2, _ := users.ForCreate(map[string]any{"email": "a@x.io", "password": "pw", "role_id": "user", "name": "Bob"})
-	if err := s.Insert(ctx, "users", rec2); err == nil {
-		t.Fatal("email must be unique")
-	}
-	if _, ok := users.Public(rec)["password"]; ok {
-		t.Fatal("password leaked")
-	}
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		setup(t, s, schema.Fields{"name": schema.String().Required()})
+		users, _ := Users(schema.Fields{"name": schema.String().Required()})
+		if _, err := users.ForCreate(map[string]any{"email": "a@x.io", "password": "pw", "role_id": "user"}); err == nil {
+			t.Fatal("extra required field not enforced")
+		}
+		rec, err := users.ForCreate(map[string]any{"email": "a@x.io", "password": "pw", "role_id": "user", "name": "Ann"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Insert(ctx, "users", rec); err != nil {
+			t.Fatal(err)
+		}
+		rec2, _ := users.ForCreate(map[string]any{"email": "a@x.io", "password": "pw", "role_id": "user", "name": "Bob"})
+		if err := s.Insert(ctx, "users", rec2); err == nil {
+			t.Fatal("email must be unique")
+		}
+		if _, ok := users.Public(rec)["password"]; ok {
+			t.Fatal("password leaked")
+		}
+	})
 }
 
 func TestUserFieldsCannotRedefineBuiltins(t *testing.T) {

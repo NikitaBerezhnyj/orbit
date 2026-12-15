@@ -8,16 +8,15 @@ import (
 
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
+	"github.com/NikitaBerezhnyj/orbit/internal/store/storetest"
 )
 
-func ids(t *testing.T, f store.Filter) []string {
+func ids(t *testing.T, s *store.Store, f store.Filter) []string {
 	t.Helper()
 	ctx := context.Background()
-	s, err := store.Open("sqlite::memory:")
-	if err != nil {
+	if err := s.Exec(ctx, `DROP TABLE IF EXISTS posts`); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
 	if err := s.Exec(ctx, `CREATE TABLE posts (id TEXT PRIMARY KEY, owner_id TEXT, status TEXT)`); err != nil {
 		t.Fatal(err)
 	}
@@ -75,17 +74,19 @@ func TestRulesAreScopedPerOperationAndCollection(t *testing.T) {
 }
 
 func TestAllowAndDenyFilters(t *testing.T) {
-	r := NewRules()
-	r.Set(Read, "posts", func(*Ctx) store.Filter { return store.All() })
-	r.Set(Delete, "posts", func(*Ctx) store.Filter { return store.None() })
-	f, ok := r.Filter(Read, "posts", &Ctx{}, nil)
-	if !ok || !slices.Equal(ids(t, f), []string{"1", "2", "3"}) {
-		t.Errorf("allow: ok=%v %v", ok, ids(t, f))
-	}
-	f, ok = r.Filter(Delete, "posts", &Ctx{}, nil)
-	if !ok || len(ids(t, f)) != 0 {
-		t.Errorf("deny: ok=%v %v", ok, ids(t, f))
-	}
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		r := NewRules()
+		r.Set(Read, "posts", func(*Ctx) store.Filter { return store.All() })
+		r.Set(Delete, "posts", func(*Ctx) store.Filter { return store.None() })
+		f, ok := r.Filter(Read, "posts", &Ctx{}, nil)
+		if !ok || !slices.Equal(ids(t, s, f), []string{"1", "2", "3"}) {
+			t.Errorf("allow: ok=%v %v", ok, ids(t, s, f))
+		}
+		f, ok = r.Filter(Delete, "posts", &Ctx{}, nil)
+		if !ok || len(ids(t, s, f)) != 0 {
+			t.Errorf("deny: ok=%v %v", ok, ids(t, s, f))
+		}
+	})
 }
 
 func TestNilFilterDenies(t *testing.T) {
@@ -97,40 +98,44 @@ func TestNilFilterDenies(t *testing.T) {
 }
 
 func TestAnonymousUser(t *testing.T) {
-	r := NewRules()
-	r.Set(Read, "posts", owner)
-	f, ok := r.Filter(Read, "posts", &Ctx{}, nil)
-	if !ok || len(ids(t, f)) != 0 {
-		t.Errorf("anonymous saw %v", ids(t, f))
-	}
-	f, _ = r.Filter(Read, "posts", &Ctx{User: &auth.User{ID: "a"}}, nil)
-	if got := ids(t, f); !slices.Equal(got, []string{"1", "2"}) {
-		t.Errorf("owner saw %v", got)
-	}
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		r := NewRules()
+		r.Set(Read, "posts", owner)
+		f, ok := r.Filter(Read, "posts", &Ctx{}, nil)
+		if !ok || len(ids(t, s, f)) != 0 {
+			t.Errorf("anonymous saw %v", ids(t, s, f))
+		}
+		f, _ = r.Filter(Read, "posts", &Ctx{User: &auth.User{ID: "a"}}, nil)
+		if got := ids(t, s, f); !slices.Equal(got, []string{"1", "2"}) {
+			t.Errorf("owner saw %v", got)
+		}
 
-	r.SetCreate("posts", func(c *Ctx) bool { return c.User != nil })
-	if r.AllowCreate("posts", &Ctx{}) {
-		t.Error("anonymous create allowed")
-	}
-	if !r.AllowCreate("posts", &Ctx{User: &auth.User{ID: "a"}}) {
-		t.Error("signed-in create denied")
-	}
+		r.SetCreate("posts", func(c *Ctx) bool { return c.User != nil })
+		if r.AllowCreate("posts", &Ctx{}) {
+			t.Error("anonymous create allowed")
+		}
+		if !r.AllowCreate("posts", &Ctx{User: &auth.User{ID: "a"}}) {
+			t.Error("signed-in create denied")
+		}
+	})
 }
 
 func TestFilterCombinedWithRequestFilter(t *testing.T) {
-	r := NewRules()
-	r.Set(Read, "posts", owner)
-	ctx := &Ctx{User: &auth.User{ID: "a"}}
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		r := NewRules()
+		r.Set(Read, "posts", owner)
+		ctx := &Ctx{User: &auth.User{ID: "a"}}
 
-	f, _ := r.Filter(Read, "posts", ctx, store.Eq("status", "live"))
-	if got := ids(t, f); !slices.Equal(got, []string{"2"}) {
-		t.Errorf("rule AND request: %v", got)
-	}
-	// a request filter cannot widen the rule, even with an OR
-	f, _ = r.Filter(Read, "posts", ctx, store.Or(store.Eq("owner_id", "b"), store.Eq("status", "live")))
-	if got := ids(t, f); !slices.Equal(got, []string{"2"}) {
-		t.Errorf("request OR widened the rule: %v", got)
-	}
+		f, _ := r.Filter(Read, "posts", ctx, store.Eq("status", "live"))
+		if got := ids(t, s, f); !slices.Equal(got, []string{"2"}) {
+			t.Errorf("rule AND request: %v", got)
+		}
+		// a request filter cannot widen the rule, even with an OR
+		f, _ = r.Filter(Read, "posts", ctx, store.Or(store.Eq("owner_id", "b"), store.Eq("status", "live")))
+		if got := ids(t, s, f); !slices.Equal(got, []string{"2"}) {
+			t.Errorf("request OR widened the rule: %v", got)
+		}
+	})
 }
 
 func TestValidateUnknownCollection(t *testing.T) {
