@@ -110,6 +110,11 @@ func Migrate(ctx context.Context, s *store.Store, cols []*Collection, o Options)
 	if err != nil {
 		return err
 	}
+	return Resolve(ctx, s, held, o)
+}
+
+// Resolve applies held destructive changes if allowed or confirmed.
+func Resolve(ctx context.Context, s *store.Store, held Pending, o Options) error {
 	steps := held.Steps()
 	if len(steps) == 0 {
 		return nil
@@ -127,6 +132,21 @@ func Migrate(ctx context.Context, s *store.Store, cols []*Collection, o Options)
 		}
 	}
 	return held.Apply(ctx, s)
+}
+
+// RawChange builds a pending change from SQL queries run in one transaction.
+// Every query receives the same args.
+func RawChange(step Step, queries []string, args ...any) Pending {
+	ch := change{steps: []Step{step}, destructive: step.Destructive}
+	for _, q := range queries {
+		ch.stmts = append(ch.stmts, stmt{sql: q, args: args})
+	}
+	return Pending{changes: []change{ch}}
+}
+
+// Merge returns the changes of both p and o.
+func (p Pending) Merge(o Pending) Pending {
+	return Pending{changes: append(append([]change(nil), p.changes...), o.changes...)}
 }
 
 // FormatSteps renders steps one per line.
