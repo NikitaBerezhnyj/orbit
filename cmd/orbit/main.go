@@ -12,6 +12,7 @@ import (
 const usage = `usage: orbit <command>
 
   init <module> [dir]  scaffold a new project
+  dev                  rebuild and restart the project on change
   start                build and run the project
   migrate [flags]      build the project and run its migrations`
 
@@ -48,6 +49,8 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "start":
 		return runProject(ctx, ".", []string{"serve"})
+	case "dev":
+		return devProject(ctx, ".")
 	case "migrate":
 		return runProject(ctx, ".", append([]string{"migrate"}, args[1:]...))
 	default:

@@ -20,10 +20,7 @@ func runProject(ctx context.Context, dir string, args []string) error {
 	if _, err := os.Stat(filepath.Join(dir, "go.mod")); err != nil {
 		return errors.New("not in a Go module: run `orbit init <module>` first or cd into your project")
 	}
-	bin := filepath.Join(".orbit", "app")
-	if runtime.GOOS == "windows" {
-		bin += ".exe"
-	}
+	bin := binPath()
 	build := exec.Command("go", "build", "-o", bin, ".")
 	build.Dir = dir
 	build.Stdout, build.Stderr = os.Stdout, os.Stderr
@@ -45,4 +42,12 @@ func runProject(ctx context.Context, dir string, args []string) error {
 		return &exitError{exit.ExitCode()}
 	}
 	return err
+}
+
+func binPath() string {
+	bin := filepath.Join(".orbit", "app")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	return bin
 }
