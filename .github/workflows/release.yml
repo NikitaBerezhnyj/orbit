@@ -3,8 +3,8 @@ name: release
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,35 +22,47 @@ jobs:
       - run: go build ./...
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Require the tag to be on main
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Read version
+        id: v
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must be X.Y.Z, got: $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version already released, nothing to do"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-go@v5
+        if: steps.v.outputs.new == 'true'
         with:
           go-version-file: go.mod
       - name: Build archives
+        if: steps.v.outputs.new == 'true'
         env:
           CGO_ENABLED: "0"
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.v.outputs.version }}
         run: |
           set -euo pipefail
-          version="${TAG#v}"
           mkdir dist
           for os in linux darwin windows; do
             for arch in amd64 arm64; do
-              name="orbit_${version}_${os}_${arch}"
+              name="orbit_${VERSION}_${os}_${arch}"
               bin=orbit
               [ "$os" = windows ] && bin=orbit.exe
               mkdir "build_$name"
-              GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=${version}" -o "build_$name/$bin" ./cmd/orbit
+              GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "build_$name/$bin" ./cmd/orbit
               if [ "$os" = windows ]; then
                 (cd "build_$name" && zip -q "../dist/$name.zip" "$bin")
               else
@@ -60,7 +72,7 @@ jobs:
           done
           (cd dist && sha256sum * > checksums.txt)
       - name: Publish release
+        if: steps.v.outputs.new == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/* --title "$TAG" --generate-notes --verify-tag
+          VERSION: ${{ steps.v.outputs.version }}
+        run: gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes

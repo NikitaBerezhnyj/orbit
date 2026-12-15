@@ -60,7 +60,7 @@ PostgreSQL, password reset by email, relations between collections, WebSocket/re
 - HTTP on `net/http` only; JWT with `golang-jwt/jwt/v5`; passwords with argon2id from `golang.org/x/crypto`.
 - Public API lives only in the root package `orbit`; everything else is under `internal/`.
 - Config comes from environment and `.env`; schema, rules and hooks come from code.
-- Releases: the Go module is versioned by git tags (`vX.Y.Z`); the GitHub Release attaches `orbit` CLI binaries for linux, darwin and windows (amd64, arm64) built with plain `go build` (pure Go, no GoReleaser).
+- Releases: the version lives in the root `VERSION` file (`X.Y.Z`). A push to `main` whose version has no GitHub Release yet builds `orbit` CLI binaries for linux, darwin and windows (amd64, arm64) with plain `go build` (pure Go, no GoReleaser) and creates the release, which also creates the git tag `vX.Y.Z` that Go module users fetch. To release, bump `VERSION` and merge to `main`.
 - Website: Astro Starlight, `site` and `base` set for `https://nikitaberezhnyj.github.io/orbit`.
 
 ## Current state
