@@ -11,7 +11,7 @@ Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY
 
 ## feat: application core
 
-- [ ] feat: add App, configuration and HTTP lifecycle
+- [x] feat: add App, configuration and HTTP lifecycle
   - Do: package `orbit` gets `New()`, `App.Handle(pattern, http.Handler or HandlerFunc)`, `App.Handler()`, `App.Run()`. Config comes from `.env` (godotenv) then environment: `PORT` (default 8080), `DB_PATH` (default `./orbit.db`), `JWT_SECRET` (required, min 32 chars, error otherwise), `ENV`. `Run()` dispatches `os.Args[1]` (`serve` is the default); the `migrate` command is added by a later task. Serve with graceful shutdown on SIGINT/SIGTERM, request logging middleware, `GET /health` returning `{"status":"ok"}`. Add `.env.example`.
   - Done when: a test builds an App with a test config and gets 200 from `/health` through `httptest`; missing or short `JWT_SECRET` returns an error.
   - Check: `go build ./... && go vet ./... && go test ./...`
