@@ -82,7 +82,7 @@ cd myapp
 orbit dev
 ```
 
-Configuration comes from the environment (see `.env.example` in the generated project): `PORT`, `DB_PATH`, `JWT_SECRET` (at least 32 characters) and `ENV`.
+Configuration comes from the environment (see `.env.example` in the generated project): `PORT`, `DB_URL`, `JWT_SECRET` (at least 32 characters) and `ENV`.
 
 | Command | What it does |
 | --- | --- |

@@ -4,10 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
-
-	_ "modernc.org/sqlite"
 )
 
 type conn interface {
@@ -17,30 +16,9 @@ type conn interface {
 }
 
 type Store struct {
-	db   conn
-	root *sql.DB
-}
-
-// Open opens the SQLite database at path; ":memory:" gives a private in-memory database.
-func Open(path string) (*Store, error) {
-	const pragmas = "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
-	memory := path == ":memory:"
-	dsn := "file:" + path + "?" + pragmas
-	if memory {
-		dsn = "file::memory:?" + pragmas
-	}
-	db, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		return nil, err
-	}
-	if memory {
-		db.SetMaxOpenConns(1)
-	}
-	if err := db.Ping(); err != nil {
-		db.Close()
-		return nil, err
-	}
-	return &Store{db: db, root: db}, nil
+	db      conn
+	root    *sql.DB
+	dialect Dialect
 }
 
 func (s *Store) Close() error { return s.root.Close() }
@@ -49,7 +27,7 @@ func (s *Store) Close() error { return s.root.Close() }
 func (s *Store) Raw() *sql.DB { return s.root }
 
 func (s *Store) Exec(ctx context.Context, query string, args ...any) error {
-	_, err := s.db.ExecContext(ctx, query, args...)
+	_, err := s.db.ExecContext(ctx, s.dialect.Rebind(query), args...)
 	return err
 }
 
@@ -89,7 +67,7 @@ func (s *Store) Select(ctx context.Context, table string, q Query) ([]Record, er
 	if q.Limit > 0 || q.Offset > 0 {
 		limit := q.Limit
 		if limit <= 0 {
-			limit = -1
+			limit = math.MaxInt64
 		}
 		query += " LIMIT ? OFFSET ?"
 		args = append(args, limit, max(q.Offset, 0))
@@ -99,7 +77,7 @@ func (s *Store) Select(ctx context.Context, table string, q Query) ([]Record, er
 
 // Rows runs a raw read query and returns every row as a Record.
 func (s *Store) Rows(ctx context.Context, query string, args ...any) ([]Record, error) {
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.db.QueryContext(ctx, s.dialect.Rebind(query), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +115,7 @@ func (s *Store) Tx(ctx context.Context, fn func(*Tx) error) error {
 	if err != nil {
 		return err
 	}
-	if err := fn(&Tx{&Store{db: tx, root: s.root}}); err != nil {
+	if err := fn(&Tx{&Store{db: tx, root: s.root, dialect: s.dialect}}); err != nil {
 		tx.Rollback()
 		return err
 	}
@@ -154,7 +132,7 @@ func (s *Store) Count(ctx context.Context, table string, f Filter) (int64, error
 		return 0, err
 	}
 	var n int64
-	err = s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+tbl+cond, args...).Scan(&n)
+	err = s.db.QueryRowContext(ctx, s.dialect.Rebind("SELECT COUNT(*) FROM "+tbl+cond), args...).Scan(&n)
 	return n, err
 }
 
@@ -168,7 +146,7 @@ func (s *Store) Insert(ctx context.Context, table string, rec Record) error {
 		return err
 	}
 	if len(keys) == 0 {
-		_, err = s.db.ExecContext(ctx, "INSERT INTO "+tbl+" DEFAULT VALUES")
+		_, err = s.db.ExecContext(ctx, s.dialect.Rebind("INSERT INTO "+tbl+" DEFAULT VALUES"))
 		return err
 	}
 	cols := make([]string, len(keys))
@@ -178,7 +156,7 @@ func (s *Store) Insert(ctx context.Context, table string, rec Record) error {
 		args[i] = rec[k]
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")
-	_, err = s.db.ExecContext(ctx, "INSERT INTO "+tbl+" ("+strings.Join(cols, ", ")+") VALUES ("+marks+")", args...)
+	_, err = s.db.ExecContext(ctx, s.dialect.Rebind("INSERT INTO "+tbl+" ("+strings.Join(cols, ", ")+") VALUES ("+marks+")"), args...)
 	return err
 }
 
@@ -206,7 +184,7 @@ func (s *Store) Update(ctx context.Context, table string, f Filter, rec Record) 
 		sets[i] = col + " = ?"
 		args = append(args, rec[k])
 	}
-	res, err := s.db.ExecContext(ctx, "UPDATE "+tbl+" SET "+strings.Join(sets, ", ")+cond, append(args, condArgs...)...)
+	res, err := s.db.ExecContext(ctx, s.dialect.Rebind("UPDATE "+tbl+" SET "+strings.Join(sets, ", ")+cond), append(args, condArgs...)...)
 	if err != nil {
 		return 0, err
 	}
@@ -222,7 +200,7 @@ func (s *Store) Delete(ctx context.Context, table string, f Filter) (int64, erro
 	if err != nil {
 		return 0, err
 	}
-	res, err := s.db.ExecContext(ctx, "DELETE FROM "+tbl+cond, args...)
+	res, err := s.db.ExecContext(ctx, s.dialect.Rebind("DELETE FROM "+tbl+cond), args...)
 	if err != nil {
 		return 0, err
 	}

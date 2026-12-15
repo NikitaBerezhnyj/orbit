@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/NikitaBerezhnyj/orbit"
+	"github.com/NikitaBerezhnyj/orbit/internal/store/storetest"
 )
 
 type client struct {
@@ -61,68 +62,70 @@ func (c client) register(email string) (token, id string) {
 }
 
 func TestBlogRules(t *testing.T) {
-	t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
-	t.Setenv("DB_PATH", ":memory:")
-	app, err := orbit.New()
-	if err != nil {
-		t.Fatal(err)
-	}
-	Setup(app)
-	app.HandleFunc("POST /test/promote", func(w http.ResponseWriter, r *http.Request) {
-		c := orbit.CtxFrom(r)
-		_, err := c.DB.Raw().ExecContext(r.Context(), "UPDATE users SET role_id = 'admin' WHERE id = ?", c.User.ID)
+	storetest.EachURL(t, func(t *testing.T, dbURL string) {
+		t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
+		t.Setenv("DB_URL", dbURL)
+		app, err := orbit.New()
 		if err != nil {
-			http.Error(w, err.Error(), 500)
+			t.Fatal(err)
+		}
+		Setup(app)
+		app.HandleFunc("POST /test/promote", func(w http.ResponseWriter, r *http.Request) {
+			c := orbit.CtxFrom(r)
+			err := c.DB.Exec(r.Context(), "UPDATE users SET role_id = 'admin' WHERE id = ?", c.User.ID)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+			}
+		})
+		stop, err := app.Start(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stop()
+		c := client{t, app.Handler()}
+
+		alice, aliceID := c.register("alice@example.com")
+		bob, _ := c.register("bob@example.com")
+		root, _ := c.register("root@example.com")
+		if code, _ := c.do(root, "POST", "/test/promote", nil); code != http.StatusOK {
+			t.Fatalf("promote: %d", code)
+		}
+		// the role is read per request, so the same token now acts as admin
+		code, out := c.do(alice, "POST", "/api/collections/posts/records", map[string]any{"title": "Hello", "owner_id": "forged"})
+		if code != http.StatusCreated && code != http.StatusOK {
+			t.Fatalf("create: %d %v", code, out)
+		}
+		post := "/api/collections/posts/records/" + out["id"].(string)
+		if out["owner_id"] != aliceID {
+			t.Fatalf("owner_id = %v, want %s", out["owner_id"], aliceID)
+		}
+
+		if code, _ := c.do("", "POST", "/api/collections/posts/records", map[string]any{"title": "x"}); code != http.StatusUnauthorized && code != http.StatusForbidden {
+			t.Errorf("anonymous create: %d", code)
+		}
+		if code, _ := c.do("", "GET", post, nil); code != http.StatusOK {
+			t.Errorf("anonymous read: %d", code)
+		}
+		if code, _ := c.do("", "PATCH", post, map[string]any{"title": "anon"}); code != http.StatusUnauthorized && code != http.StatusForbidden {
+			t.Errorf("anonymous update: %d", code)
+		}
+		if code, _ := c.do(bob, "PATCH", post, map[string]any{"title": "bob"}); code != http.StatusNotFound {
+			t.Errorf("non-owner update: %d", code)
+		}
+		if code, _ := c.do(bob, "DELETE", post, nil); code != http.StatusNotFound {
+			t.Errorf("non-owner delete: %d", code)
+		}
+		if code, out := c.do(alice, "PATCH", post, map[string]any{"title": "Mine"}); code != http.StatusOK || out["title"] != "Mine" {
+			t.Errorf("owner update: %d %v", code, out)
+		}
+		if code, out := c.do(root, "PATCH", post, map[string]any{"title": "Admin"}); code != http.StatusOK || out["title"] != "Admin" {
+			t.Errorf("admin update: %d %v", code, out)
+		}
+		if code, _ := c.do(root, "DELETE", post, nil); code != http.StatusNoContent && code != http.StatusOK {
+			t.Errorf("admin delete: %d", code)
+		}
+		if code, _ := c.do("", "GET", post, nil); code != http.StatusNotFound {
+			t.Errorf("read after delete: %d", code)
 		}
 	})
-	stop, err := app.Start(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stop()
-	c := client{t, app.Handler()}
-
-	alice, aliceID := c.register("alice@example.com")
-	bob, _ := c.register("bob@example.com")
-	root, _ := c.register("root@example.com")
-	if code, _ := c.do(root, "POST", "/test/promote", nil); code != http.StatusOK {
-		t.Fatalf("promote: %d", code)
-	}
-	// the role is read per request, so the same token now acts as admin
-	code, out := c.do(alice, "POST", "/api/collections/posts/records", map[string]any{"title": "Hello", "owner_id": "forged"})
-	if code != http.StatusCreated && code != http.StatusOK {
-		t.Fatalf("create: %d %v", code, out)
-	}
-	post := "/api/collections/posts/records/" + out["id"].(string)
-	if out["owner_id"] != aliceID {
-		t.Fatalf("owner_id = %v, want %s", out["owner_id"], aliceID)
-	}
-
-	if code, _ := c.do("", "POST", "/api/collections/posts/records", map[string]any{"title": "x"}); code != http.StatusUnauthorized && code != http.StatusForbidden {
-		t.Errorf("anonymous create: %d", code)
-	}
-	if code, _ := c.do("", "GET", post, nil); code != http.StatusOK {
-		t.Errorf("anonymous read: %d", code)
-	}
-	if code, _ := c.do("", "PATCH", post, map[string]any{"title": "anon"}); code != http.StatusUnauthorized && code != http.StatusForbidden {
-		t.Errorf("anonymous update: %d", code)
-	}
-	if code, _ := c.do(bob, "PATCH", post, map[string]any{"title": "bob"}); code != http.StatusNotFound {
-		t.Errorf("non-owner update: %d", code)
-	}
-	if code, _ := c.do(bob, "DELETE", post, nil); code != http.StatusNotFound {
-		t.Errorf("non-owner delete: %d", code)
-	}
-	if code, out := c.do(alice, "PATCH", post, map[string]any{"title": "Mine"}); code != http.StatusOK || out["title"] != "Mine" {
-		t.Errorf("owner update: %d %v", code, out)
-	}
-	if code, out := c.do(root, "PATCH", post, map[string]any{"title": "Admin"}); code != http.StatusOK || out["title"] != "Admin" {
-		t.Errorf("admin update: %d %v", code, out)
-	}
-	if code, _ := c.do(root, "DELETE", post, nil); code != http.StatusNoContent && code != http.StatusOK {
-		t.Errorf("admin delete: %d", code)
-	}
-	if code, _ := c.do("", "GET", post, nil); code != http.StatusNotFound {
-		t.Errorf("read after delete: %d", code)
-	}
 }

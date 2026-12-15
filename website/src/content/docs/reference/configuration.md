@@ -10,7 +10,7 @@ sidebar:
 | Variable     | Default       | Meaning                                                  |
 | ------------ | ------------- | -------------------------------------------------------- |
 | `PORT`       | `8080`        | HTTP port                                                |
-| `DB_PATH`    | `./orbit.db`  | SQLite file                                              |
+| `DB_URL`     | `sqlite:./orbit.db` | database: `sqlite:<path>` or `sqlite::memory:`     |
 | `JWT_SECRET` | none          | required, at least 32 characters, signs access tokens    |
 | `ENV`        | `development` | `development` or `production`                            |
 

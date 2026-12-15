@@ -126,7 +126,7 @@ func (rc *Records) create(w http.ResponseWriter, r *http.Request) {
 		return tx.Insert(r.Context(), col.Name, rec)
 	})
 	if err != nil {
-		writeWriteError(w, err)
+		rc.writeWriteError(w, err)
 		return
 	}
 	rc.afterHooks(AfterCreate, col.Name, c, rec)
@@ -173,7 +173,7 @@ func (rc *Records) update(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		writeWriteError(w, err)
+		rc.writeWriteError(w, err)
 		return
 	}
 	row, err := selectOne(r.Context(), rc.store, col.Name, store.Eq("id", id))
@@ -208,7 +208,7 @@ func (rc *Records) remove(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		writeWriteError(w, err)
+		rc.writeWriteError(w, err)
 		return
 	}
 	rc.afterHooks(AfterDelete, col.Name, c, row)
@@ -235,7 +235,7 @@ func (rc *Records) afterHooks(ev Event, collection string, c *Ctx, rec store.Rec
 	}
 }
 
-func writeWriteError(w http.ResponseWriter, err error) {
+func (rc *Records) writeWriteError(w http.ResponseWriter, err error) {
 	var he hookError
 	switch {
 	case errors.Is(err, errNotFound):
@@ -243,7 +243,7 @@ func writeWriteError(w http.ResponseWriter, err error) {
 	case errors.As(err, &he):
 		writeError(w, http.StatusBadRequest, he.Error())
 	default:
-		writeStoreError(w, err)
+		rc.writeStoreError(w, err)
 	}
 }
 
@@ -327,8 +327,8 @@ func writeInputError(w http.ResponseWriter, err error) {
 	serverError(w, err)
 }
 
-func writeStoreError(w http.ResponseWriter, err error) {
-	if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+func (rc *Records) writeStoreError(w http.ResponseWriter, err error) {
+	if rc.store.Classify(err) == store.ErrUnique {
 		writeError(w, http.StatusConflict, "a record with this value already exists")
 		return
 	}

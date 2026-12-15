@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
 
 type kind int
@@ -40,14 +42,16 @@ func (f *Field) Unique() *Field   { f.unique = true; return f }
 // wrong type is reported when the collection is declared.
 func (f *Field) Default(v any) *Field { f.def = v; return f }
 
-func (f *Field) sqlType() string {
+func (f *Field) columnType() store.ColumnType {
 	switch f.kind {
-	case kindInt, kindBool:
-		return "INTEGER"
+	case kindInt:
+		return store.Integer
+	case kindBool:
+		return store.Bool
 	case kindFloat:
-		return "REAL"
+		return store.Real
 	}
-	return "TEXT"
+	return store.Text
 }
 
 func (f *Field) typeName() string {

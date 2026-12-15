@@ -28,6 +28,8 @@ func (r Record) Int(key string) int64 {
 		return v
 	case int:
 		return int64(v)
+	case int32:
+		return int64(v)
 	case float64:
 		return int64(v)
 	case bool:
@@ -46,6 +48,10 @@ func (r Record) Float(key string) float64 {
 		return float64(v)
 	case int:
 		return float64(v)
+	case int32:
+		return float64(v)
+	case float32:
+		return float64(v)
 	}
 	return 0
 }
@@ -57,6 +63,8 @@ func (r Record) Bool(key string) bool {
 	case int64:
 		return v != 0
 	case int:
+		return v != 0
+	case int32:
 		return v != 0
 	}
 	return false

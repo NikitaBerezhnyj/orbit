@@ -16,13 +16,13 @@ CGO_ENABLED=0 go build -o app .
 Cross-compile with `GOOS` and `GOARCH`. On the server set the [configuration](/orbit/reference/configuration/) in the environment, then run:
 
 ```sh
-JWT_SECRET=... ENV=production DB_PATH=/var/lib/myapp/orbit.db ./app migrate
-JWT_SECRET=... ENV=production DB_PATH=/var/lib/myapp/orbit.db ./app serve
+JWT_SECRET=... ENV=production DB_URL=sqlite:/var/lib/myapp/orbit.db ./app migrate
+JWT_SECRET=... ENV=production DB_URL=sqlite:/var/lib/myapp/orbit.db ./app serve
 ```
 
 `serve` is the default command. Run `migrate` before `serve` on every deploy, so pending destructive changes are resolved on purpose. Use `migrate --allow-destructive` only when you have reviewed them. The server shuts down gracefully on SIGINT and SIGTERM.
 
-Back up the SQLite file (`DB_PATH`) regularly.
+Back up the SQLite file (`DB_URL`) regularly.
 
 ## Docker
 
@@ -36,7 +36,7 @@ services:
       - "8080:8080"
     env_file: .env
     environment:
-      DB_PATH: /data/orbit.db
+      DB_URL: sqlite:/data/orbit.db
       ENV: production
     volumes:
       - orbit-data:/data

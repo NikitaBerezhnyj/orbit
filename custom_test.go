@@ -10,7 +10,7 @@ import (
 )
 
 func TestCustomRouteReadsUserAndQueriesCollection(t *testing.T) {
-	app, _ := newApp(config{Port: "0", DBPath: ":memory:", JWTSecret: testSecret})
+	app, _ := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret})
 	app.Roles(Role("user"))
 	app.DefaultRole(Role("user"))
 	app.Collection("posts", Fields{"title": String()})

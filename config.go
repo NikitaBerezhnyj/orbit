@@ -11,7 +11,7 @@ const minSecretLen = 32
 
 type config struct {
 	Port      string
-	DBPath    string
+	DBURL     string
 	JWTSecret string
 	Env       string
 }
@@ -22,7 +22,7 @@ func loadConfig() (config, error) {
 	}
 	cfg := config{
 		Port:      getenv("PORT", "8080"),
-		DBPath:    getenv("DB_PATH", "./orbit.db"),
+		DBURL:     getenv("DB_URL", "sqlite:./orbit.db"),
 		JWTSecret: os.Getenv("JWT_SECRET"),
 		Env:       getenv("ENV", "development"),
 	}

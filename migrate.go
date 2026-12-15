@@ -14,7 +14,7 @@ import (
 )
 
 func (a *App) openStore() error {
-	s, err := store.Open(a.cfg.DBPath)
+	s, err := store.Open(a.cfg.DBURL)
 	if err != nil {
 		return err
 	}

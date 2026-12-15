@@ -10,7 +10,7 @@ RUN adduser -D -h /data orbit
 COPY --from=build /out/app /usr/local/bin/app
 USER orbit
 WORKDIR /data
-ENV PORT=8080 DB_PATH=/data/orbit.db ENV=production
+ENV PORT=8080 DB_URL=sqlite:/data/orbit.db ENV=production
 VOLUME /data
 EXPOSE 8080
 ENTRYPOINT ["app"]
