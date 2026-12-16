@@ -17,6 +17,7 @@ const usage = `usage: orbit <command>
   dev                  rebuild and restart the project on change
   start                build and run the project
   migrate [flags]      build the project and run its migrations
+  transfer --to <DB_URL>  copy the data to another, empty database
   version              print the orbit version`
 
 func main() {
@@ -56,6 +57,8 @@ func run(ctx context.Context, args []string) error {
 		return devProject(ctx, ".")
 	case "migrate":
 		return runProject(ctx, ".", append([]string{"migrate"}, args[1:]...))
+	case "transfer":
+		return runProject(ctx, ".", append([]string{"transfer"}, args[1:]...))
 	case "version":
 		fmt.Println(version)
 		return nil

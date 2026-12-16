@@ -210,7 +210,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: data transfer
 
-- [ ] feat: add the transfer command
+- [x] feat: add the transfer command
   - Do: `transfer --to <DB_URL>` in `App.Run`, plus an `orbit transfer` proxy in `cmd/orbit`. Open the target, refuse and change nothing if any collection there holds rows, apply the schema (safe changes only), copy rows of `users` and the declared collections in dependency order inside one transaction, skip `_orbit_*` tables, print row counts. Source equals target is an error.
   - Done when: tests cover SQLite to SQLite, a populated target refusal, relations and dependency order, a failure rolling back, and (where PostgreSQL is available) SQLite to PostgreSQL and back with equal data.
   - Check: `go test ./...`

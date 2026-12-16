@@ -140,7 +140,7 @@ func (a *App) Handler() http.Handler {
 	return logRequests(h)
 }
 
-// Run dispatches the command in os.Args[1]: "serve" (the default) or "migrate".
+// Run dispatches the command in os.Args[1]: "serve" (the default), "migrate" or "transfer".
 func (a *App) Run() error {
 	cmd, args := "serve", []string(nil)
 	if len(os.Args) > 1 {
@@ -151,6 +151,8 @@ func (a *App) Run() error {
 		return a.serve()
 	case "migrate":
 		return a.migrate(args, os.Stdin, os.Stdout)
+	case "transfer":
+		return a.transfer(context.Background(), args, os.Stdout)
 	default:
 		return fmt.Errorf("orbit: unknown command %q", cmd)
 	}
@@ -223,6 +225,10 @@ func (a *App) serve() error {
 
 // sync applies safe schema and role changes and returns the destructive ones.
 func (a *App) sync(ctx context.Context) (schema.Pending, error) {
+	return a.syncTo(ctx, a.store)
+}
+
+func (a *App) syncTo(ctx context.Context, s *store.Store) (schema.Pending, error) {
 	if err := a.roles.Validate(); err != nil {
 		return schema.Pending{}, err
 	}
@@ -230,11 +236,11 @@ func (a *App) sync(ctx context.Context) (schema.Pending, error) {
 	if err != nil {
 		return schema.Pending{}, err
 	}
-	heldRoles, err := a.roles.Sync(ctx, a.store)
+	heldRoles, err := a.roles.Sync(ctx, s)
 	if err != nil {
 		return schema.Pending{}, err
 	}
-	held, err := schema.Sync(ctx, a.store, append([]*schema.Collection{users}, a.collections...))
+	held, err := schema.Sync(ctx, s, append([]*schema.Collection{users}, a.collections...))
 	if err != nil {
 		return schema.Pending{}, err
 	}
