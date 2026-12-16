@@ -170,7 +170,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: expand and relation filters
 
-- [ ] feat: add the expand query parameter
+- [x] feat: add the expand query parameter
   - Do: `?expand=a,b` on list and single-record reads in `internal/api/records.go`; one level, relation fields only (unknown or non-relation field gives 400); each expanded record is fetched with the target collection's read rule ANDed in, passwords stripped, in as few queries as possible (one `IN` query per expanded field, not one per record); a hidden or missing target omits the key. Add to `examples/blog` where a post expands its owner.
   - Done when: tests cover list and single read, several fields, a rule hiding the target, a null relation, an unknown field, and run on both databases.
   - Check: `go test ./internal/api/... ./examples/...`
