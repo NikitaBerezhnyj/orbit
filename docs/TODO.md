@@ -1,6 +1,6 @@
 # TODO
 
-Plan for v0.1. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY.md and docs/adr/ before starting a task. The check for every Go task is at least `go build ./... && go vet ./... && go test ./...`.
+Plan for v0.1 to v0.3. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY.md and docs/adr/ before starting a task. The check for every Go task is at least `go build ./... && go vet ./... && go test ./...`.
 
 ## chore: reset to the library skeleton
 
@@ -166,4 +166,58 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 - [x] chore: bump the version to 0.2.0
   - Do: set `VERSION` to `0.2.0`. Make sure docs/ROADMAP.md no longer lists v0.2 as planned work and the SPEC "Current state" says v0.2 is released.
   - Done when: `VERSION` is `0.2.0`.
+  - Check: `go build ./... && go vet ./...`
+
+## feat: expand and relation filters
+
+- [ ] feat: add the expand query parameter
+  - Do: `?expand=a,b` on list and single-record reads in `internal/api/records.go`; one level, relation fields only (unknown or non-relation field gives 400); each expanded record is fetched with the target collection's read rule ANDed in, passwords stripped, in as few queries as possible (one `IN` query per expanded field, not one per record); a hidden or missing target omits the key. Add to `examples/blog` where a post expands its owner.
+  - Done when: tests cover list and single read, several fields, a rule hiding the target, a null relation, an unknown field, and run on both databases.
+  - Check: `go test ./internal/api/... ./examples/...`
+- [ ] feat: add filters across relations
+  - Do: dotted field paths (`owner_id.verified`) in `Filter` constructors and in query-string filters, compiled to parameterised `EXISTS` subqueries, at most two hops; every segment is validated against the schema (relation fields, then a field of the target); passwords and unknown fields are rejected. The target's read rule is not applied to the path.
+  - Done when: tests cover a rule using a path, a query-string path, two hops, a null relation, an invalid segment, an injection attempt in a path, on both databases.
+  - Check: `go test ./internal/store/... ./internal/api/... ./examples/...`
+
+## feat: role permissions
+
+- [ ] feat: add permissions granted to roles
+  - Do: `orbit.Permission` (named type, see docs/adr/0007), `Role.Grant(...)` and `App.Permissions(...)` declaration, `User.Can(p)` available through `Ctx.User`; startup errors for a grant of an undeclared permission or from an undeclared role. No tables, no migrations.
+  - Done when: tests cover `Can` true and false, a rule and a hook using it, an anonymous user, and both startup errors.
+  - Check: `go test ./...`
+
+## feat: typed records
+
+- [ ] feat: add typed views of collections
+  - Do: `orbit.Typed[T](app, name)` per docs/adr/0006: `Get`, `List` (filter, sort, limit, offset), `Create`, `Update`, `Delete` taking `*Ctx`/context, mapping through `orbit:"name"` tags or snake_case, going through the same validation, rules-free internal path as `Ctx.DB`; typed hooks for the six events that wrap the existing hook registry. A struct field missing from the collection, or of a wrong type, is a startup error. Use it in `examples/blog`.
+  - Done when: tests cover each operation, tag and default naming, typed hooks (mutation and abort), time and bool and relation fields, and the startup mismatch errors, on both databases.
+  - Check: `go test ./...`
+
+## feat: openapi
+
+- [ ] feat: generate the OpenAPI specification
+  - Do: `internal/openapi` builds an OpenAPI 3.1 document from collections (fields, types, required, relations, `expand`, list parameters) and the auth endpoints; `GET /api/openapi.json`; `app.OpenAPI(bool)`; default on only with `ENV=development`. `app.Handle`/`HandleFunc` accept an optional trailing `orbit.Doc{Summary, Request, Response}` whose example values produce JSON schemas by reflection; routes without it are omitted. No new dependency.
+  - Done when: tests cover the collection and auth paths and schemas, a documented and an undocumented custom route, and the enabled/disabled defaults per `ENV`.
+  - Check: `go test ./internal/openapi/... ./...`
+- [ ] feat: serve Swagger UI
+  - Do: `GET /api/docs` returns one HTML page that loads Swagger UI from a CDN and points at `/api/openapi.json`; the same enable rules as the specification.
+  - Done when: tests cover the page, its enabled and disabled states.
+  - Check: `go test ./...`
+
+## feat: data transfer
+
+- [ ] feat: add the transfer command
+  - Do: `transfer --to <DB_URL>` in `App.Run`, plus an `orbit transfer` proxy in `cmd/orbit`. Open the target, refuse and change nothing if any collection there holds rows, apply the schema (safe changes only), copy rows of `users` and the declared collections in dependency order inside one transaction, skip `_orbit_*` tables, print row counts. Source equals target is an error.
+  - Done when: tests cover SQLite to SQLite, a populated target refusal, relations and dependency order, a failure rolling back, and (where PostgreSQL is available) SQLite to PostgreSQL and back with equal data.
+  - Check: `go test ./...`
+
+## docs: v0.3 documentation and release
+
+- [ ] docs: update the website and README for v0.3
+  - Do: new or updated pages: relations (expand, filters across relations), roles and permissions, typed records, OpenAPI and Swagger UI (including documenting custom routes), moving data between databases (update the Databases page that says there is no tool), CLI reference (`transfer`), roadmap page from docs/ROADMAP.md. Update README. Every code sample is checked against the real API or `examples/blog`.
+  - Done when: the site builds and no page says data cannot be moved between databases.
+  - Check: `npm --prefix website install && npm --prefix website run build`
+- [ ] chore: bump the version to 0.3.0
+  - Do: set `VERSION` to `0.3.0`. Remove v0.3 from docs/ROADMAP.md and make the SPEC "Current state" say v0.3 is released.
+  - Done when: `VERSION` is `0.3.0`.
   - Check: `go build ./... && go vet ./...`

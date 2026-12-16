@@ -28,6 +28,10 @@ _Avoid_: column, attribute
 A **Field** whose value is the id of a **Record** in another **Collection**, backed by a foreign key; its delete policy says what happens to the referencing **Records** (cascade, set null or restrict).
 _Avoid_: reference, link, foreign key (that is the storage mechanism)
 
+**Expand**:
+Including the **Record** a **Relation** points to inside the response, next to its id; limited by the target **Collection**'s read **Rule**.
+_Avoid_: join, populate
+
 **Record**:
 One row of a **Collection**, read and written through typed getters.
 _Avoid_: document, row, item
@@ -55,6 +59,14 @@ _Avoid_: trigger, callback, middleware
 **Ctx**:
 The value passed to **Rules** and **Hooks**, carrying the current **User** (if any), the HTTP request and database access.
 _Avoid_: session, context (reserved for Go's `context`)
+
+**Permission**:
+A named capability declared in code and granted to **Roles**; a **User** has it when their **Role** holds it.
+_Avoid_: scope, privilege
+
+**Typed record**:
+A Go struct bound to a **Collection** that gives typed access to its **Records**; it never defines the schema.
+_Avoid_: model, entity
 
 ## Mail
 

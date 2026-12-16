@@ -7,6 +7,8 @@ Audience: solo developers, startups, pet projects, internal services. It is a pu
 
 "Finished" for this round (v0.1): the owner can build a real small app on Orbit in a few evenings: declare collections, get a working authenticated REST API with rules and hooks, change code and see it reload, deploy one binary or a Docker image, and read the documentation on a GitHub Pages site. Later versions are in docs/ROADMAP.md.
 
+Round v0.3 (developer experience): relation-aware queries (`expand` and filters across relations), role permissions, typed records, a generated OpenAPI specification with Swagger UI, and a tool that copies data between SQLite and PostgreSQL. The public API may still change freely; compatibility promises start at v1.0.
+
 Round v0.2 (production readiness): PostgreSQL next to SQLite, relations between collections, a mailer with password reset and email verification, and rate limiting on auth endpoints. v0.1 is released; nobody depends on the API yet, so v0.2 may change the public API and configuration freely (for example `DB_PATH` is removed). Compatibility promises start at v1.0.
 
 ## Product shape
@@ -62,8 +64,17 @@ The exact signatures are decided while implementing; the shape (builder schema, 
 - **Deployment**: the scaffolded `docker-compose.yaml` gains a `postgres` profile; CI runs the test suites against a PostgreSQL service container.
 - **Documentation and release**: website pages for all of the above, then `VERSION` becomes `0.2.0`.
 
-## Out of scope (v0.1 and v0.2)
-Joins and `expand`, realtime (WebSocket/SSE), OpenAPI generation, compile-time plugins, file storage, admin UI, typed records, role permissions, data transfer between SQLite and PostgreSQL, multi-tenancy, sandboxing untrusted code, distributed features, autoscaling. Where each goes is in docs/ROADMAP.md.
+## Features (v0.3)
+- **`expand`**: `GET .../records?expand=owner_id,team_id` (list and single record) adds `"expand": {"owner_id": {...}}` next to the unchanged id. One level, several relation fields separated by commas, an unknown or non-relation field is 400. The target collection's read rule is applied to each expanded record; a hidden or missing target leaves that key out without an error. Password fields are stripped as everywhere. Reverse relations (the posts of a user) are not part of v0.3.
+- **Filters across relations**: a field path with a dot, `orbit.Eq("owner_id.verified", true)` in rules and `?owner_id.role_id=admin` in the query string, compiled to a parameterised `EXISTS` subquery. At most two hops. Every segment is validated against the schema (relation fields, then a field of the target collection); a path is never interpolated from input. The target's own read rule does not apply to a filter path.
+- **Permissions** (docs/adr/0007): `orbit.Permission("posts.publish")`, `role.Grant(p, ...)`, `c.User.Can(p)` in rules, hooks and custom routes. Declared in code only, kept in memory, no table and no migration. Granting an undeclared permission, or a permission to an undeclared role, fails at startup.
+- **Typed records** (docs/adr/0006): `orbit.Typed[Post](app, "posts")` returns a typed view of an existing collection with `Get`, `List`, `Create`, `Update`, `Delete` and typed hooks `BeforeCreate(func(*Ctx, *Post) error)` and the other five. Struct fields map to collection fields through `orbit:"name"` tags, otherwise the snake_case of the field name. The collection stays declared with the builder; a struct that does not match the declared fields (missing or wrongly typed field) is a startup error. The `*Record` API stays.
+- **OpenAPI**: `GET /api/openapi.json` is generated from the declared collections (fields, types, required, relations, `expand`) and the auth endpoints; rules are not described. `GET /api/docs` serves Swagger UI with assets from a CDN, so there is no new Go dependency. Both exist by default only with `ENV=development`; `app.OpenAPI(true)` enables them in production and `app.OpenAPI(false)` disables them. Custom routes appear only when registered with an optional description, `app.Handle(pattern, h, orbit.Doc{Summary, Request, Response})`, where `Request` and `Response` are example values whose Go types give the JSON schema; a route without `Doc` is not in the specification.
+- **Data transfer**: `transfer --to <DB_URL>` in the Project binary, with `orbit transfer` as a proxy. The source is the current `DB_URL`. The target must hold no collections with data (otherwise the command refuses and changes nothing); Orbit applies the schema to the target and copies rows of the built-in `users` and the declared collections in dependency order inside one transaction, then prints row counts per table. Orbit's internal `_orbit_*` tables (sessions, tokens) are not copied; roles come from code.
+- **Documentation and release**: website pages for all of the above, then `VERSION` becomes `0.3.0`.
+
+## Out of scope (v0.1 to v0.3)
+Reverse relations, realtime (WebSocket/SSE), compile-time plugins, file storage, admin UI, faster hot reload (v1.0), multi-tenancy, sandboxing untrusted code, distributed features, autoscaling. Where each goes is in docs/ROADMAP.md.
 
 ## Technical decisions
 - Library, not runtime: Go cannot load user code safely at runtime, and "everything is code" means the Project is compiled with Orbit (docs/adr/0001).
@@ -75,6 +86,7 @@ Joins and `expand`, realtime (WebSocket/SSE), OpenAPI generation, compile-time p
 - Public API lives only in the root package `orbit`; everything else is under `internal/`.
 - Config comes from environment and `.env`; schema, rules and hooks come from code.
 - Releases: the version lives in the root `VERSION` file (`X.Y.Z`). A push to `main` whose version has no GitHub Release yet builds `orbit` CLI binaries for linux, darwin and windows (amd64, arm64) with plain `go build` (pure Go, no GoReleaser) and creates the release, which also creates the git tag `vX.Y.Z` that Go module users fetch. To release, bump `VERSION` and merge to `main`.
+- Typed records and permissions add no storage: structs map onto the builder schema, permissions live in code (docs/adr/0006, 0007).
 - Website: Astro Starlight, `site` and `base` set for `https://nikitaberezhnyj.github.io/orbit`.
 
 ## Current state
