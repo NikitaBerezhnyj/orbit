@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"fmt"
+	"reflect"
 	"regexp"
 	"sort"
 	"strconv"
@@ -303,4 +304,53 @@ func Order(cols []*Collection) ([]*Collection, error) {
 		}
 	}
 	return out, nil
+}
+
+var timeType = reflect.TypeFor[time.Time]()
+
+// CheckGoType reports whether a Go value of type t can hold the field name,
+// which may also be id, created_at or updated_at. A pointer holds a null.
+func (c *Collection) CheckGoType(name string, t reflect.Type) error {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	var ok bool
+	var want string
+	switch f := c.Fields[name]; {
+	case name == "id":
+		ok, want = t.Kind() == reflect.String, "string"
+	case reserved[name]:
+		ok, want = t == timeType, "time.Time"
+	case f == nil:
+		return fmt.Errorf("collection %q has no field %q", c.Name, name)
+	default:
+		switch f.kind {
+		case kindString, kindPassword, kindRelation:
+			ok, want = t.Kind() == reflect.String, "string"
+		case kindInt:
+			ok, want = t.Kind() >= reflect.Int && t.Kind() <= reflect.Int64, "signed integer"
+		case kindFloat:
+			ok, want = t.Kind() == reflect.Float32 || t.Kind() == reflect.Float64, "float"
+		case kindBool:
+			ok, want = t.Kind() == reflect.Bool, "bool"
+		case kindTime:
+			ok, want = t == timeType, "time.Time"
+		}
+	}
+	if !ok {
+		return fmt.Errorf("field %q of collection %q needs a %s, not %s", name, c.Name, want, t)
+	}
+	return nil
+}
+
+// IsPassword reports whether name is a password field.
+func (c *Collection) IsPassword(name string) bool {
+	f := c.Fields[name]
+	return f != nil && f.kind == kindPassword
+}
+
+// IsRelation reports whether name is a relation field.
+func (c *Collection) IsRelation(name string) bool {
+	_, ok := c.RelationTarget(name)
+	return ok
 }

@@ -29,6 +29,7 @@ type App struct {
 	userFields  Fields
 	rules       *api.Rules
 	hooks       *api.Hooks
+	typed       []func(map[string]*schema.Collection) error
 	store       *store.Store
 	auth        *auth.Service
 	mailer      Mailer
@@ -151,7 +152,7 @@ func (a *App) Run() error {
 // changes and prepares auth and the records API, so Handler serves a working
 // app without a listener. stop closes the database.
 func (a *App) Start(ctx context.Context) (stop func() error, err error) {
-	if err := a.validateRules(); err != nil {
+	if err := errors.Join(a.validateRules(), a.checkTyped()); err != nil {
 		return nil, err
 	}
 	if err := a.openStore(); err != nil {
