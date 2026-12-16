@@ -1,14 +1,6 @@
 # Roadmap
 
-Versions after v0.2 (v0.1 and v0.2 are released; v0.3 is planned in docs/SPEC.md and docs/TODO.md). Every version ends with a documentation update on the website and a tagged release. Scope of a later version is decided when it is planned; this file only keeps deferred work from being forgotten.
-
-## v0.3: developer experience
-- Relation-aware queries: `expand` and joins, and rule filters that follow relations (deferred from v0.2).
-- A tool to copy data between SQLite and PostgreSQL (deferred from v0.2).
-- Typed records: generics over Go structs (`orbit.Collection[Post]`) on top of the builder schema, without breaking the builder API.
-- OpenAPI specification generated from collections, with a served Swagger UI.
-- Roles with permissions (a role grants named permissions that rules can check), building on the typed `Role`.
-- Docs update.
+Versions after v0.3 (v0.1, v0.2 and v0.3 are released). Every version ends with a documentation update on the website and a tagged release. Scope of a later version is decided when it is planned; this file only keeps deferred work from being forgotten.
 
 ## v0.4: realtime and extensions
 - Realtime subscriptions (SSE or WebSocket) that respect rules.

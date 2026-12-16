@@ -31,6 +31,20 @@ Rules, filters, the records API, hooks, auth and migrations behave identically o
 
 `c.DB.Raw()` is the plain `*sql.DB`. Raw SQL is not translated, so it must use the active database's syntax: `?` placeholders on SQLite, `$1` on PostgreSQL. Code that must run on both should avoid raw SQL. Inside a hook, `c.DB` is bound to the hook's transaction; do not use `Raw()` there on an in-memory database, it can deadlock.
 
-## No data transfer
+## Moving data between databases
 
-Orbit does not copy data between SQLite and PostgreSQL. Pick the database before you have data you care about, or move the data yourself with the tools of both databases. A tool for this is on the [roadmap](/orbit/reference/roadmap/).
+`transfer` copies the data from the database in `DB_URL` to another one, in either direction between SQLite and PostgreSQL:
+
+```
+orbit transfer --to postgres://user:pass@host:5432/db
+```
+
+The compiled binary takes the same command: `./app transfer --to <DB_URL>`.
+
+- The source is the current `DB_URL`; run the command with the old value still set.
+- The target must hold no data in the collections. Otherwise the command refuses and changes nothing. The target must differ from the source.
+- Orbit creates the schema on the target, then copies `users` and your collections in dependency order inside one transaction. If anything fails, nothing is written.
+- It prints the row count per table.
+- Sessions and tokens (`_orbit_*` tables) are not copied, so users sign in again. Roles come from your code.
+
+Afterwards, set `DB_URL` to the target and start the app.

@@ -13,6 +13,7 @@ Run all commands except `init` inside the project directory.
 | `orbit dev`                 | rebuild and restart the project on change             |
 | `orbit start`               | build and run the project (`serve`)                   |
 | `orbit migrate [flags]`     | build the project and run its migrations              |
+| `orbit transfer --to <url>` | copy the data to another, empty database              |
 
 ## init
 
@@ -30,6 +31,10 @@ Builds the project to `.orbit/app` and runs it with `serve`.
 
 Builds the project and runs `migrate`. Flag: `--allow-destructive` applies destructive changes without asking. See [migrations](/orbit/guides/migrations/).
 
+## transfer
+
+Builds the project and runs `transfer --to <DB_URL>`: copies the data from the current `DB_URL` to the target and prints row counts. The target must be empty. See [moving data between databases](/orbit/guides/databases/#moving-data-between-databases).
+
 ## The project binary
 
-Your own binary accepts the same commands without the CLI: `./app serve` (default) and `./app migrate [--allow-destructive]`.
+Your own binary accepts the same commands without the CLI: `./app serve` (default) and `./app migrate [--allow-destructive]` and `./app transfer --to <DB_URL>`.

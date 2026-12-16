@@ -91,4 +91,4 @@ Reverse relations, realtime (WebSocket/SSE), compile-time plugins, file storage,
 - Website: Astro Starlight, `site` and `base` set for `https://nikitaberezhnyj.github.io/orbit`.
 
 ## Current state
-v0.1 and v0.2 are released (tags v0.1.0, v0.2.0): library, CLI, dev mode, SQLite, auth, rules, CRUD, hooks, example project, Astro website and release workflows all work, plus everything described under v0.2: PostgreSQL, relations, mailer with password reset and email verification, rate limiting.
+v0.1, v0.2 and v0.3 are released (tags v0.1.0, v0.2.0, v0.3.0): library, CLI, dev mode, SQLite, auth, rules, CRUD, hooks, example project, Astro website and release workflows all work, plus everything described under v0.2: PostgreSQL, relations, mailer with password reset and email verification, rate limiting; and under v0.3: `expand` and relation-aware filters, role permissions, typed records, generated OpenAPI with Swagger UI, the `transfer` command.

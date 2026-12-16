@@ -25,7 +25,7 @@ The result is one process and one static binary that you fully control. Orbit su
 
 ## What is not included
 
-Joins and `expand`, realtime, OpenAPI generation, plugins, file storage, typed records and an admin UI are not part of v0.2. See the [roadmap](/orbit/reference/roadmap/).
+Reverse relations, realtime, plugins, file storage and an admin UI are not part of v0.3. See the [roadmap](/orbit/reference/roadmap/).
 
 ## Next
 
