@@ -12,10 +12,10 @@ const (
 
 // Post is the typed view of the posts collection.
 type Post struct {
-	ID      string
-	Title   string
-	Body    string
-	OwnerID string
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Body    string `json:"body"`
+	OwnerID string `json:"owner_id"`
 }
 
 // Setup declares the blog on app.
@@ -50,8 +50,16 @@ func Setup(app *orbit.App) {
 	app.Update("posts", ownerOrAdmin)
 	app.Delete("posts", ownerOrAdmin)
 
-	orbit.Typed[Post](app, "posts").BeforeCreate(func(c *orbit.Ctx, p *Post) error {
+	posts := orbit.Typed[Post](app, "posts")
+	posts.BeforeCreate(func(c *orbit.Ctx, p *Post) error {
 		p.OwnerID = c.User.ID
 		return nil
 	})
+
+	type myPostsIn struct {
+		Limit int `query:"limit"`
+	}
+	orbit.Route(app, "GET /api/my/posts", func(c *orbit.Ctx, in myPostsIn) ([]Post, error) {
+		return posts.List(c, orbit.Query{Filter: orbit.Eq("owner_id", c.User.ID), Limit: in.Limit})
+	}, orbit.Summary("Posts of the signed-in user"), orbit.RequireAuth())
 }
