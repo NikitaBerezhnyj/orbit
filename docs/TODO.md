@@ -195,7 +195,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: openapi
 
-- [ ] feat: add typed routes
+- [x] feat: add typed routes
   - Do: `orbit.Route[In, Out]` as described in docs/SPEC.md (Typed routes): fill `In` from `json:`, `path:`, `query:` and `header:` tags (unknown tag-less fields are ignored, wrong types give 400), write `Out` as JSON, map `orbit.ErrNotFound`, `ErrForbidden`, `ErrUnauthorized` and validation errors to statuses, hide other errors behind a generic 500, `orbit.Summary`, `orbit.RequireAuth`, `orbit.Raw[T]` (bytes and decoded value) and `orbit.Redirect`. Each route is also recorded in the App with its method, path, option values and the Go types of `In` and `Out` for the specification task. Registration problems (a path parameter with no `path:` field, duplicate pattern) are startup errors. Use one route in `examples/blog`.
   - Done when: tests cover each tag source, error mapping, `RequireAuth` for anonymous and signed-in callers, `Raw` with a signature check, `Redirect`, malformed bodies and the registration errors.
   - Check: `go test ./...`
