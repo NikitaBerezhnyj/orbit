@@ -13,6 +13,7 @@ import (
 
 	"github.com/NikitaBerezhnyj/orbit/internal/api"
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
+	"github.com/NikitaBerezhnyj/orbit/internal/openapi"
 	"github.com/NikitaBerezhnyj/orbit/internal/ratelimit"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
@@ -30,6 +31,9 @@ type App struct {
 	rules       *api.Rules
 	hooks       *api.Hooks
 	typed       []func(map[string]*schema.Collection) error
+	routes      []openapi.Route
+	openAPI     *bool
+	routeErrs   []error
 	store       *store.Store
 	auth        *auth.Service
 	mailer      Mailer
@@ -104,14 +108,18 @@ func (a *App) UserFields(fields Fields) {
 	}
 }
 
-// Handle registers a handler for a net/http method pattern such as "GET /api/x".
-func (a *App) Handle(pattern string, h http.Handler) {
+// Handle registers a handler for a net/http method pattern such as "GET /api/x". A route is
+// listed in the OpenAPI specification only when it comes with a Doc.
+func (a *App) Handle(pattern string, h http.Handler, doc ...Doc) {
 	a.mux.Handle(pattern, h)
+	if len(doc) > 0 {
+		a.routes = append(a.routes, doc[0].route(pattern))
+	}
 }
 
 // HandleFunc registers a handler function for a net/http method pattern.
-func (a *App) HandleFunc(pattern string, h http.HandlerFunc) {
-	a.mux.HandleFunc(pattern, h)
+func (a *App) HandleFunc(pattern string, h http.HandlerFunc, doc ...Doc) {
+	a.Handle(pattern, h, doc...)
 }
 
 // RateLimit sets how many requests per period a client IP may make to each
@@ -152,7 +160,7 @@ func (a *App) Run() error {
 // changes and prepares auth and the records API, so Handler serves a working
 // app without a listener. stop closes the database.
 func (a *App) Start(ctx context.Context) (stop func() error, err error) {
-	if err := errors.Join(a.validateRules(), a.checkTyped()); err != nil {
+	if err := errors.Join(append([]error{a.validateRules(), a.checkTyped()}, a.routeErrs...)...); err != nil {
 		return nil, err
 	}
 	if err := a.openStore(); err != nil {
@@ -247,6 +255,8 @@ func (a *App) startAuth(ctx context.Context) error {
 	}
 	svc.Routes(a.mux)
 	a.auth = svc
-	api.NewRecords(a.store, a.rules, a.hooks, append([]*schema.Collection{users}, a.collections...)...).Routes(a.mux)
+	all := append([]*schema.Collection{users}, a.collections...)
+	api.NewRecords(a.store, a.rules, a.hooks, all...).Routes(a.mux)
+	a.serveOpenAPI(all)
 	return nil
 }

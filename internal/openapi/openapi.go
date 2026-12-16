@@ -1,0 +1,341 @@
+// Package openapi builds the OpenAPI 3.1 document of an app from its collections, the auth
+// endpoints and the documented routes.
+package openapi
+
+import (
+	"fmt"
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/NikitaBerezhnyj/orbit/internal/schema"
+)
+
+// Body is one request or response body. Its schema comes from Type, or from the Go type of
+// Example when Type is nil. Tagged marks a struct read the way a typed route reads its input.
+type Body struct {
+	ContentType string
+	Example     any
+	Type        reflect.Type
+	Tagged      bool
+}
+
+// Param is a path, query or header parameter of a route.
+type Param struct {
+	Name, In string
+	Type     reflect.Type
+}
+
+// Route is a documented handler.
+type Route struct {
+	Method, Path, Summary string
+	Auth                  bool
+	Params                []Param
+	Request               *Body
+	Responses             map[int]Body
+}
+
+// Input is everything the document is built from. Collections should include the users collection.
+type Input struct {
+	Title       string
+	Collections []*schema.Collection
+	Routes      []Route
+}
+
+const usersName = "users"
+
+func isJSON(contentType string) bool {
+	return contentType == "application/json" || strings.HasSuffix(contentType, "+json")
+}
+
+// Build returns the OpenAPI document, ready to be marshaled as JSON.
+func Build(in Input) map[string]any {
+	g := newTypes()
+	g.taken["error"] = true
+	paths := object{}
+	add := func(path, method string, op object) {
+		item, _ := paths[path].(object)
+		if item == nil {
+			item = object{}
+			paths[path] = item
+		}
+		item[strings.ToLower(method)] = op
+	}
+	for _, c := range in.Collections {
+		g.taken[c.Name], g.taken[c.Name+"_create"], g.taken[c.Name+"_update"] = true, true, true
+	}
+	cols := map[string]*schema.Collection{}
+	for _, c := range in.Collections {
+		cols[c.Name] = c
+	}
+	for _, c := range in.Collections {
+		g.collection(c, cols)
+		collectionPaths(c, add)
+	}
+	authPaths(add)
+	for _, r := range in.Routes {
+		if r.Method == "" {
+			continue
+		}
+		add(openAPIPath(r.Path), r.Method, g.routeOperation(r))
+	}
+	g.components["error"] = object{"type": "object", "properties": object{"error": object{"type": "string"}}, "required": []string{"error"}}
+	return object{
+		"openapi": "3.1.0",
+		"info":    object{"title": in.Title, "version": "1.0.0"},
+		"paths":   paths,
+		"components": object{
+			"schemas":         g.components,
+			"securitySchemes": object{"bearer": object{"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}},
+		},
+	}
+}
+
+func openAPIPath(p string) string {
+	return strings.NewReplacer("{$}", "", "...}", "}").Replace(p)
+}
+
+func ref(name string) object { return object{"$ref": "#/components/schemas/" + name} }
+
+func (g *types) collection(c *schema.Collection, cols map[string]*schema.Collection) {
+	out := object{"id": object{"type": "string"}, "created_at": object{"type": "string", "format": "date-time"}, "updated_at": object{"type": "string", "format": "date-time"}}
+	create, update := object{}, object{}
+	required := []string{"id", "created_at", "updated_at"}
+	var createRequired, relations []string
+	for _, name := range sortedFields(c) {
+		f := c.Fields[name]
+		s := fieldSchema(f.Kind())
+		if target, ok := c.RelationTarget(name); ok {
+			s["description"] = "id of a record of " + target
+			relations = append(relations, name)
+		}
+		create[name], update[name] = s, s
+		if f.Kind() == "password" {
+			continue
+		}
+		out[name] = s
+		if f.IsRequired() {
+			required = append(required, name)
+		}
+	}
+	for _, name := range sortedFields(c) {
+		if c.Fields[name].IsRequired() {
+			createRequired = append(createRequired, name)
+		}
+	}
+	if len(relations) > 0 {
+		expand := object{}
+		for _, name := range relations {
+			target, _ := c.RelationTarget(name)
+			if _, ok := cols[target]; ok {
+				expand[name] = ref(target)
+			}
+		}
+		out["expand"] = object{"type": "object", "description": "records loaded with ?expand", "properties": expand}
+	}
+	g.components[c.Name] = object{"type": "object", "properties": out, "required": required}
+	createSchema := object{"type": "object", "properties": create}
+	if len(createRequired) > 0 {
+		createSchema["required"] = createRequired
+	}
+	g.components[c.Name+"_create"] = createSchema
+	g.components[c.Name+"_update"] = object{"type": "object", "properties": update}
+}
+
+func sortedFields(c *schema.Collection) []string {
+	names := make([]string, 0, len(c.Fields))
+	for n := range c.Fields {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return names
+}
+
+func fieldSchema(kind string) object {
+	switch kind {
+	case "int":
+		return object{"type": "integer"}
+	case "float":
+		return object{"type": "number"}
+	case "bool":
+		return object{"type": "boolean"}
+	case "time":
+		return object{"type": "string", "format": "date-time"}
+	}
+	return object{"type": "string"}
+}
+
+func jsonContent(s object) object { return object{"application/json": object{"schema": s}} }
+
+func response(desc string, s object) object {
+	r := object{"description": desc}
+	if s != nil {
+		r["content"] = jsonContent(s)
+	}
+	return r
+}
+
+func errorResponse(desc string) object { return response(desc, ref("error")) }
+
+func param(name, in, desc string, s object) object {
+	p := object{"name": name, "in": in, "schema": s}
+	if desc != "" {
+		p["description"] = desc
+	}
+	if in == "path" {
+		p["required"] = true
+	}
+	return p
+}
+
+// collectionPaths describes the records API of c. Rules are not described, so the bearer token is optional.
+func collectionPaths(c *schema.Collection, add func(path, method string, op object)) {
+	base := "/api/collections/" + c.Name + "/records"
+	optionalAuth := []any{object{}, object{"bearer": []any{}}}
+	tags := []string{c.Name}
+	id := param("id", "path", "", object{"type": "string"})
+	params := []any{
+		param("limit", "query", "page size, 30 by default", object{"type": "integer", "minimum": 1, "maximum": 200}),
+		param("offset", "query", "", object{"type": "integer", "minimum": 0}),
+		param("sort", "query", "comma-separated fields, a leading - sorts descending", object{"type": "string"}),
+	}
+	var relations []string
+	for _, name := range sortedFields(c) {
+		if c.IsRelation(name) {
+			relations = append(relations, name)
+		}
+		if !c.IsPassword(name) {
+			params = append(params, param(name, "query", "equals filter", fieldSchema(c.Fields[name].Kind())))
+		}
+	}
+	expand := []any{}
+	if len(relations) > 0 {
+		expand = append(expand, param("expand", "query", "relation fields to load, comma-separated: "+strings.Join(relations, ", "), object{"type": "string"}))
+	}
+	op := func(summary string, params []any, request object, responses object) object {
+		o := object{"summary": summary, "tags": tags, "security": optionalAuth, "responses": responses}
+		if len(params) > 0 {
+			o["parameters"] = params
+		}
+		if request != nil {
+			o["requestBody"] = object{"required": true, "content": jsonContent(request)}
+		}
+		return o
+	}
+	add(base, "GET", op("List "+c.Name, append(params, expand...), nil, object{
+		"200": response("a page of records", object{"type": "object", "required": []string{"items", "total"}, "properties": object{
+			"items": object{"type": "array", "items": ref(c.Name)}, "total": object{"type": "integer"}}}),
+		"400": errorResponse("invalid query"), "401": errorResponse("sign-in required"), "403": errorResponse("forbidden"),
+	}))
+	add(base, "POST", op("Create a record of "+c.Name, nil, ref(c.Name+"_create"), object{
+		"201": response("the created record", ref(c.Name)),
+		"400": errorResponse("invalid input"), "401": errorResponse("sign-in required"), "403": errorResponse("forbidden"), "409": errorResponse("a unique value already exists"),
+	}))
+	one := append([]any{id}, expand...)
+	add(base+"/{id}", "GET", op("Get a record of "+c.Name, one, nil, object{
+		"200": response("the record", ref(c.Name)),
+		"400": errorResponse("invalid query"), "401": errorResponse("sign-in required"), "403": errorResponse("forbidden"), "404": errorResponse("not found"),
+	}))
+	add(base+"/{id}", "PATCH", op("Update a record of "+c.Name, []any{id}, ref(c.Name+"_update"), object{
+		"200": response("the updated record", ref(c.Name)),
+		"400": errorResponse("invalid input"), "401": errorResponse("sign-in required"), "403": errorResponse("forbidden"), "404": errorResponse("not found"), "409": errorResponse("a unique value already exists"),
+	}))
+	add(base+"/{id}", "DELETE", op("Delete a record of "+c.Name, []any{id}, nil, object{
+		"204": object{"description": "deleted"},
+		"401": errorResponse("sign-in required"), "403": errorResponse("forbidden"), "404": errorResponse("not found"), "409": errorResponse("other records still reference this record"),
+	}))
+}
+
+func authPaths(add func(path, method string, op object)) {
+	str := object{"type": "string"}
+	body := func(required []string, props object) object {
+		return object{"type": "object", "required": required, "properties": props}
+	}
+	session := object{"type": "object", "required": []string{"access_token", "refresh_token", "user"}, "properties": object{
+		"access_token": str, "refresh_token": str, "user": ref(usersName)}}
+	message := object{"type": "object", "properties": object{"message": str}}
+	op := func(summary string, request, ok object, status string, secured bool, extra object) object {
+		responses := object{status: response("ok", ok), "429": errorResponse("too many requests")}
+		if ok == nil {
+			responses[status] = object{"description": "ok"}
+		}
+		for k, v := range extra {
+			responses[k] = v
+		}
+		o := object{"summary": summary, "tags": []string{"auth"}, "responses": responses}
+		if request != nil {
+			o["requestBody"] = object{"required": true, "content": jsonContent(request)}
+		}
+		if secured {
+			o["security"] = []any{object{"bearer": []any{}}}
+		}
+		return o
+	}
+	bad, unauthorized := object{"400": errorResponse("invalid input")}, object{"401": errorResponse("invalid credentials")}
+	credentials := body([]string{"email", "password"}, object{"email": str, "password": str})
+	refresh := body([]string{"refresh_token"}, object{"refresh_token": str})
+	add("/api/auth/register", "POST", op("Register a user", credentials, session, "201", false, bad))
+	add("/api/auth/login", "POST", op("Sign in", credentials, session, "200", false, unauthorized))
+	add("/api/auth/refresh", "POST", op("Exchange a refresh token for a new session token pair", refresh, session, "200", false, unauthorized))
+	add("/api/auth/logout", "POST", op("Revoke a session", refresh, nil, "204", false, nil))
+	add("/api/auth/me", "GET", op("The signed-in user", nil, ref(usersName), "200", true, unauthorized))
+	add("/api/auth/forgot-password", "POST", op("Send a password reset mail", body([]string{"email"}, object{"email": str}), message, "200", false, nil))
+	add("/api/auth/reset-password", "POST", op("Set a new password with a reset token", body([]string{"token", "password"}, object{"token": str, "password": str}), message, "200", false, bad))
+	add("/api/auth/request-verification", "POST", op("Send an email verification mail", nil, message, "200", true, unauthorized))
+	add("/api/auth/verify", "POST", op("Verify an email with a token", body([]string{"token"}, object{"token": str}), message, "200", false, bad))
+}
+
+func (g *types) routeOperation(r Route) object {
+	op := object{"responses": object{}}
+	if r.Summary != "" {
+		op["summary"] = r.Summary
+	}
+	if r.Auth {
+		op["security"] = []any{object{"bearer": []any{}}}
+	}
+	var params []any
+	for _, p := range r.Params {
+		params = append(params, param(p.Name, p.In, "", g.schema(p.Type, false)))
+	}
+	if len(params) > 0 {
+		op["parameters"] = params
+	}
+	if r.Request != nil {
+		op["requestBody"] = object{"required": true, "content": g.content(*r.Request)}
+	}
+	responses := op["responses"].(object)
+	for status, b := range r.Responses {
+		resp := object{"description": http.StatusText(status)}
+		if c := g.content(b); c != nil {
+			resp["content"] = c
+		}
+		if status == http.StatusFound {
+			resp["headers"] = object{"Location": object{"schema": object{"type": "string"}}}
+		}
+		responses[fmt.Sprint(status)] = resp
+	}
+	return op
+}
+
+func (g *types) content(b Body) object {
+	if b.ContentType == "" {
+		return nil
+	}
+	media := object{}
+	t := b.Type
+	if t == nil && b.Example != nil {
+		t = reflect.TypeOf(b.Example)
+	}
+	if isJSON(b.ContentType) {
+		if t != nil {
+			media["schema"] = g.schema(t, b.Tagged)
+		}
+	} else {
+		media["schema"] = object{"type": "string"}
+	}
+	if b.Example != nil {
+		media["example"] = b.Example
+	}
+	return object{b.ContentType: media}
+}

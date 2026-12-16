@@ -164,3 +164,50 @@ func TestBlogExpandOwner(t *testing.T) {
 		}
 	})
 }
+
+func TestBlogMyPostsRoute(t *testing.T) {
+	storetest.EachURL(t, func(t *testing.T, dbURL string) {
+		t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
+		t.Setenv("DB_URL", dbURL)
+		app, err := orbit.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		Setup(app)
+		stop, err := app.Start(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stop()
+		c := client{t, app.Handler()}
+
+		alice, _ := c.register("alice@example.com")
+		bob, _ := c.register("bob@example.com")
+		for _, p := range []struct{ token, title string }{{alice, "a1"}, {alice, "a2"}, {bob, "b1"}} {
+			if code, out := c.do(p.token, "POST", "/api/collections/posts/records", map[string]any{"title": p.title, "owner_id": "forged"}); code != http.StatusCreated && code != http.StatusOK {
+				t.Fatalf("create: %d %v", code, out)
+			}
+		}
+		if code, _ := c.do("", "GET", "/api/my/posts", nil); code != http.StatusUnauthorized {
+			t.Errorf("anonymous: %d", code)
+		}
+		req := httptest.NewRequest("GET", "/api/my/posts?limit=1", nil)
+		req.Header.Set("Authorization", "Bearer "+alice)
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+		var posts []Post
+		json.Unmarshal(rec.Body.Bytes(), &posts)
+		if rec.Code != http.StatusOK || len(posts) != 1 || !strings.HasPrefix(posts[0].Title, "a") {
+			t.Errorf("limit=1: %d %s", rec.Code, rec.Body)
+		}
+		req = httptest.NewRequest("GET", "/api/my/posts", nil)
+		req.Header.Set("Authorization", "Bearer "+bob)
+		rec = httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+		posts = nil
+		json.Unmarshal(rec.Body.Bytes(), &posts)
+		if len(posts) != 1 || posts[0].Title != "b1" {
+			t.Errorf("bob: %s", rec.Body)
+		}
+	})
+}
