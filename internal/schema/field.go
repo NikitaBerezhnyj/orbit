@@ -84,6 +84,12 @@ func (f *Field) columnType() store.ColumnType {
 	return store.Text
 }
 
+// Kind names the field type: string, int, float, bool, time, password or relation.
+func (f *Field) Kind() string { return f.typeName() }
+
+// IsRequired reports whether the field was declared Required.
+func (f *Field) IsRequired() bool { return f.required }
+
 func (f *Field) typeName() string {
 	return [...]string{"string", "int", "float", "bool", "time", "password", "relation"}[f.kind]
 }
