@@ -27,6 +27,10 @@ app.HandleFunc("GET /api/stats", func(w http.ResponseWriter, r *http.Request) {
 
 `orbit.CtxFrom(r)` returns the current `*orbit.Ctx`. Orbit resolves the token but does not enforce it: your handler decides who may do what. A request with an invalid token still answers 401 before reaching your handler.
 
+## Typed routes
+
+For handlers that read input and return JSON, see [typed routes](/orbit/guides/typed-routes/). A plain handler is not in the OpenAPI specification unless you pass a `Doc`, see [OpenAPI](/orbit/guides/openapi/).
+
 ## Database access
 
 `c.DB` is a query builder over SQLite with parameterised SQL:

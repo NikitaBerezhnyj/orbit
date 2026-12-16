@@ -1,0 +1,41 @@
+---
+title: OpenAPI and Swagger UI
+description: A generated API specification and an interactive page for it.
+sidebar:
+  order: 15
+---
+
+Orbit generates an OpenAPI document from your code:
+
+- `GET /api/openapi.json` is the specification.
+- `GET /api/docs` is a Swagger UI page for it. It loads its assets from a CDN, so the browser needs internet access.
+
+The document lists the collections (fields, types, required, relations, `expand`), the auth endpoints and every [typed route](/orbit/guides/typed-routes/), with schemas taken from the Go types. Rules are not described. The document is built at startup, so routes added after start are not in it.
+
+## When it is on
+
+Both endpoints are on only when `ENV=development`. Change that in code:
+
+```go
+app.OpenAPI(true)  // also in production
+app.OpenAPI(false) // never
+```
+
+## Documenting a raw route
+
+A route registered with `Handle` or `HandleFunc` is not in the specification. Pass an `orbit.Doc` to add it:
+
+```go
+type stats struct {
+	Posts int64 `json:"posts"`
+}
+
+app.HandleFunc("GET /api/stats", statsHandler, orbit.Doc{
+	Summary: "Post count",
+	Responses: map[int]orbit.DocBody{
+		200: {ContentType: "application/json", Example: stats{Posts: 3}},
+	},
+})
+```
+
+`Doc` also has a request body (`Request`, a `*orbit.DocBody`). For JSON, the Go type of `Example` gives the schema. Routes whose pattern has no method are skipped.
