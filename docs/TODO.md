@@ -174,7 +174,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `?expand=a,b` on list and single-record reads in `internal/api/records.go`; one level, relation fields only (unknown or non-relation field gives 400); each expanded record is fetched with the target collection's read rule ANDed in, passwords stripped, in as few queries as possible (one `IN` query per expanded field, not one per record); a hidden or missing target omits the key. Add to `examples/blog` where a post expands its owner.
   - Done when: tests cover list and single read, several fields, a rule hiding the target, a null relation, an unknown field, and run on both databases.
   - Check: `go test ./internal/api/... ./examples/...`
-- [ ] feat: add filters across relations
+- [x] feat: add filters across relations
   - Do: dotted field paths (`owner_id.verified`) in `Filter` constructors and in query-string filters, compiled to parameterised `EXISTS` subqueries, at most two hops; every segment is validated against the schema (relation fields, then a field of the target); passwords and unknown fields are rejected. The target's read rule is not applied to the path.
   - Done when: tests cover a rule using a path, a query-string path, two hops, a null relation, an invalid segment, an injection attempt in a path, on both databases.
   - Check: `go test ./internal/store/... ./internal/api/... ./examples/...`
