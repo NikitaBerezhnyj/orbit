@@ -18,6 +18,8 @@ User documentation lives on the website: https://nikitaberezhnyj.github.io/orbit
 - Email and password auth with JWT access tokens, rotating refresh tokens and typed roles.
 - Password reset and email verification through a replaceable mailer, plus rate limiting on auth endpoints.
 - SQLite and PostgreSQL behind one `DB_URL` setting, with relations backed by foreign keys.
+- Relations with `expand` and filters across relations, roles with permissions, and typed records over Go structs.
+- Typed routes, a generated OpenAPI specification with Swagger UI, and `orbit transfer` to move data between SQLite and PostgreSQL.
 - Migrations from code; destructive changes need confirmation.
 - Dev mode that rebuilds and restarts your project when files change.
 
@@ -69,7 +71,7 @@ Project layout:
 | ---------------- | ---------------------------------------------------------------------------------------- |
 | `/`              | the public API, package `orbit`                                                          |
 | `cmd/orbit/`     | the CLI                                                                                  |
-| `internal/`      | store and dialects, schema and migrations, auth, mail, rate limiting, REST API, dev mode |
+| `internal/`      | store and dialects, schema and migrations, auth, mail, rate limiting, REST API, OpenAPI, dev mode |
 | `examples/blog/` | a complete example project, also used by the tests                                       |
 | `website/`       | the documentation site                                                                   |
 | `docs/`          | spec, plan, roadmap, glossary and architecture decisions                                 |

@@ -13,20 +13,18 @@ PostgreSQL next to SQLite, relations between collections, a mailer with password
 
 ## v0.3: developer experience
 
-- Relation-aware queries: `expand` and joins, and rule filters that follow relations.
-- A tool to copy data between SQLite and PostgreSQL.
-- Typed records: generics over Go structs (`orbit.Collection[Post]`) on top of the builder schema, without breaking the builder API.
-- OpenAPI specification generated from collections, with a served Swagger UI.
-- Roles with permissions that rules can check.
-- Hot reload that keeps the database connection warm, or faster incremental rebuilds, if restart time hurts.
+`expand` and filters across relations, roles with permissions, typed records, typed routes, an OpenAPI specification with Swagger UI, and `transfer` to copy data between SQLite and PostgreSQL. See [Relations](/orbit/guides/relations/), [Roles and permissions](/orbit/guides/permissions/), [Typed records](/orbit/guides/typed-records/), [Typed routes](/orbit/guides/typed-routes/), [OpenAPI](/orbit/guides/openapi/) and [Databases](/orbit/guides/databases/).
 
 ## v0.4: realtime and extensions
 
 - Realtime subscriptions (SSE or WebSocket) that respect rules.
+- Webhook support, including `orbit.File` (multipart upload) and `orbit.Download` (file and stream responses) for typed routes.
 - Compile-time plugins, the first one for file storage with local disk and S3.
 
 ## v1.0: stability
 
+- Hot reload that keeps the database connection warm, or faster incremental rebuilds, if restart time hurts.
+- Reverse relations in `expand`.
 - Frozen public API, a documented compatibility promise and a migration guide from 0.x.
 - Generated client SDKs, TypeScript first, from the OpenAPI spec.
 - Dynamic plugins only if compile-time plugins prove too limiting.
