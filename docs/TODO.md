@@ -181,7 +181,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: role permissions
 
-- [ ] feat: add permissions granted to roles
+- [x] feat: add permissions granted to roles
   - Do: `orbit.Permission` (named type, see docs/adr/0007), `Role.Grant(...)` and `App.Permissions(...)` declaration, `User.Can(p)` available through `Ctx.User`; startup errors for a grant of an undeclared permission or from an undeclared role. No tables, no migrations.
   - Done when: tests cover `Can` true and false, a rule and a hook using it, an anonymous user, and both startup errors.
   - Check: `go test ./...`
