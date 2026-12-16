@@ -35,6 +35,7 @@ func NewRecords(s *store.Store, rules *Rules, hooks *Hooks, collections ...*sche
 	for _, c := range collections {
 		r.collections[c.Name] = c
 	}
+	s.SetPaths(schema.PathResolver(r.collections))
 	return r
 }
 
@@ -51,7 +52,7 @@ func (rc *Records) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	q, ok := parseQuery(w, r, col)
+	q, ok := rc.parseQuery(w, r, col)
 	if !ok {
 		return
 	}
@@ -294,7 +295,7 @@ func denied(w http.ResponseWriter, c *Ctx) {
 }
 
 // parseQuery reads limit, offset, sort and equality filters. The result sorts by id last so pages are stable.
-func parseQuery(w http.ResponseWriter, r *http.Request, col *schema.Collection) (store.Query, bool) {
+func (rc *Records) parseQuery(w http.ResponseWriter, r *http.Request, col *schema.Collection) (store.Query, bool) {
 	q := store.Query{Limit: defaultLimit}
 	var eqs []store.Filter
 	for key, vals := range r.URL.Query() {
@@ -324,7 +325,13 @@ func parseQuery(w http.ResponseWriter, r *http.Request, col *schema.Collection) 
 				q.Sort = append(q.Sort, f)
 			}
 		default:
-			v, err := col.ParseQuery(key, val)
+			var v any
+			var err error
+			if strings.Contains(key, ".") {
+				v, err = schema.ParsePathQuery(rc.collections, col, key, val)
+			} else {
+				v, err = col.ParseQuery(key, val)
+			}
 			if err != nil {
 				writeError(w, http.StatusBadRequest, err.Error())
 				return q, false
