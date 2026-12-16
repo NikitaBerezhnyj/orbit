@@ -221,7 +221,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: new or updated pages: relations (expand, filters across relations), roles and permissions, typed records, OpenAPI and Swagger UI, typed routes and documenting raw routes with `Doc`, moving data between databases (update the Databases page that says there is no tool), CLI reference (`transfer`), roadmap page from docs/ROADMAP.md. Update README. Every code sample is checked against the real API or `examples/blog`.
   - Done when: the site builds and no page says data cannot be moved between databases.
   - Check: `npm --prefix website install && npm --prefix website run build`
-- [ ] chore: bump the version to 0.3.0
+- [x] chore: bump the version to 0.3.0
   - Do: set `VERSION` to `0.3.0`. Remove v0.3 from docs/ROADMAP.md and make the SPEC "Current state" say v0.3 is released.
   - Done when: `VERSION` is `0.3.0`.
   - Check: `go build ./... && go vet ./...`
