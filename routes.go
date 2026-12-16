@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/NikitaBerezhnyj/orbit/internal/openapi"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 )
 
@@ -27,13 +28,6 @@ var (
 )
 
 const maxRouteBody = 1 << 20
-
-type routeInfo struct {
-	Method, Path string
-	Summary      string
-	Auth         bool
-	In, Out      reflect.Type
-}
 
 type routeConfig struct {
 	summary string
@@ -131,11 +125,47 @@ func Route[In, Out any](a *App, pattern string, fn func(*Ctx, In) (Out, error), 
 		a.routeErrs = append(a.routeErrs, fmt.Errorf("orbit: route %q: %w", pattern, err))
 		return
 	}
+	a.routes = append(a.routes, routeSpec(pattern, cfg, fields, reflect.TypeFor[In](), reflect.TypeFor[Out]()))
+}
+
+func rawValueType(t reflect.Type) reflect.Type {
+	f, _ := t.FieldByName("Value")
+	return f.Type
+}
+
+func splitPattern(pattern string) (method, path string) {
 	method, path, ok := strings.Cut(pattern, " ")
 	if !ok {
-		method, path = "", pattern
+		return "", pattern
 	}
-	a.routes = append(a.routes, routeInfo{method, strings.TrimSpace(path), cfg.summary, cfg.auth, reflect.TypeFor[In](), reflect.TypeFor[Out]()})
+	return method, strings.TrimSpace(path)
+}
+
+func routeSpec(pattern string, cfg routeConfig, fields []inField, in, out reflect.Type) openapi.Route {
+	method, path := splitPattern(pattern)
+	r := openapi.Route{Method: method, Path: path, Summary: cfg.summary, Auth: cfg.auth}
+		for _, f := range fields {
+		switch f.src {
+		case fromBody:
+			r.Request = &openapi.Body{ContentType: "application/json", Type: rawValueType(in.Field(f.index).Type)}
+		case fromJSON:
+			if r.Request == nil {
+				r.Request = &openapi.Body{ContentType: "application/json", Type: in, Tagged: true}
+			}
+		default:
+			where := [...]string{fromPath: "path", fromQuery: "query", fromHeader: "header"}[f.src]
+			r.Params = append(r.Params, openapi.Param{Name: f.name, In: where, Type: in.Field(f.index).Type})
+		}
+	}
+	r.Responses = map[int]openapi.Body{http.StatusOK: {ContentType: "application/json", Type: out}, http.StatusFound: {}}
+	errBody := openapi.Body{ContentType: "application/json", Type: reflect.TypeFor[map[string]string]()}
+	if r.Request != nil || len(r.Params) > 0 {
+		r.Responses[http.StatusBadRequest] = errBody
+	}
+	if cfg.auth {
+		r.Responses[http.StatusUnauthorized] = errBody
+	}
+	return r
 }
 
 func (a *App) handle(pattern string, h http.Handler) (err error) {

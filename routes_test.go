@@ -225,7 +225,7 @@ func TestRouteRecordsMetadata(t *testing.T) {
 	}
 	r := app.routes[0]
 	if r.Method != "POST" || r.Path != "/api/p/{id}/publish" || r.Summary != "Publish" || !r.Auth ||
-		r.In.Name() != "in" || r.Out.Name() != "out" {
+		len(r.Params) != 1 || r.Params[0].In != "path" || r.Responses[200].Type.Name() != "out" {
 		t.Fatalf("%+v", r)
 	}
 	if r := app.routes[1]; r.Method != "" || r.Path != "/any" || r.Auth || r.Summary != "" {
