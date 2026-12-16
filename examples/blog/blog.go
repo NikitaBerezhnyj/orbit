@@ -1,5 +1,6 @@
 // Package blog is a small example app: users with roles, and posts that
-// everyone can read but only their owner or an admin can change.
+// everyone can read but only their owner or an admin can change. Signed-in
+// users can read the users collection, so `?expand=owner_id` shows a post's author.
 package blog
 
 import "github.com/NikitaBerezhnyj/orbit"
@@ -31,6 +32,12 @@ func Setup(app *orbit.App) {
 	}
 
 	app.Read("posts", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
+	app.Read("users", func(c *orbit.Ctx) orbit.Filter {
+		if c.User == nil {
+			return nil
+		}
+		return orbit.Allow()
+	})
 	app.Create("posts", func(c *orbit.Ctx) bool { return c.User != nil })
 	app.Update("posts", ownerOrAdmin)
 	app.Delete("posts", ownerOrAdmin)
