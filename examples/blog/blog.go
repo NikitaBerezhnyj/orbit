@@ -10,6 +10,14 @@ const (
 	User  = orbit.Role("user")
 )
 
+// Post is the typed view of the posts collection.
+type Post struct {
+	ID      string
+	Title   string
+	Body    string
+	OwnerID string
+}
+
 // Setup declares the blog on app.
 func Setup(app *orbit.App) {
 	app.Roles(Admin, User)
@@ -42,8 +50,8 @@ func Setup(app *orbit.App) {
 	app.Update("posts", ownerOrAdmin)
 	app.Delete("posts", ownerOrAdmin)
 
-	app.BeforeCreate("posts", func(c *orbit.Ctx, r *orbit.Record) error {
-		r.Set("owner_id", c.User.ID)
+	orbit.Typed[Post](app, "posts").BeforeCreate(func(c *orbit.Ctx, p *Post) error {
+		p.OwnerID = c.User.ID
 		return nil
 	})
 }
