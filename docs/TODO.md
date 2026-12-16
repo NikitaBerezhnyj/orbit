@@ -188,7 +188,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: typed records
 
-- [ ] feat: add typed views of collections
+- [x] feat: add typed views of collections
   - Do: `orbit.Typed[T](app, name)` per docs/adr/0006: `Get`, `List` (filter, sort, limit, offset), `Create`, `Update`, `Delete` taking `*Ctx`/context, mapping through `orbit:"name"` tags or snake_case, going through the same validation, rules-free internal path as `Ctx.DB`; typed hooks for the six events that wrap the existing hook registry. A struct field missing from the collection, or of a wrong type, is a startup error. Use it in `examples/blog`.
   - Done when: tests cover each operation, tag and default naming, typed hooks (mutation and abort), time and bool and relation fields, and the startup mismatch errors, on both databases.
   - Check: `go test ./...`
