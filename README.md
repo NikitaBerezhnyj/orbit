@@ -4,99 +4,107 @@
 
 # Orbit
 
-Orbit is a self-hosted backend platform for Go. You write a small Go program that declares collections, rules and hooks. Orbit provides the HTTP API, SQLite or PostgreSQL storage, relations, auth with password reset and email verification, rate limiting, migrations and hot reload.
+Self-hosted backend platform for Go. Launch your backend. Stay in orbit.
 
-## How it works
+## Overview
 
-Orbit is a library plus a CLI, not a prebuilt server. Rules, hooks and schemas are Go code, and Go cannot safely load user code into a running binary. So your project imports Orbit and compiles into its own single binary. The `orbit` CLI builds it, runs it and restarts it on change in dev mode. See [ADR 0001](docs/adr/0001-library-not-runtime.md).
+Orbit is a library plus a CLI for building a backend as one Go program. You declare collections, rules and hooks in Go; Orbit provides the HTTP API, storage, auth, migrations and a dev mode. Your project compiles into a single binary that you fully control: one process, no cloud provider, no admin UI, no hidden settings.
 
-- Pure Go, no CGO (SQLite through `modernc.org/sqlite`, PostgreSQL through pgx).
-- Rules return filters that are applied to every query, so access control lives in one place.
-- Roles are typed and declared in code.
-- Schema changes are applied by migrations; destructive ones need confirmation.
+Orbit is a library and not a prebuilt server, because rules, hooks and schemas are Go code and Go cannot safely load user code into a running binary ([ADR 0001](docs/adr/0001-library-not-runtime.md)). The `orbit` CLI builds your project, runs it and restarts it on change.
 
-## Example
+User documentation lives on the website: https://nikitaberezhnyj.github.io/orbit. This file is for people who want to work on Orbit itself.
 
-From [`examples/blog`](examples/blog): users with roles, and posts that everyone can read but only the owner or an admin can change.
+## Features
 
-```go
-package main
+- HTTP API generated from collections: list, get, create, update and delete with pagination, sorting and validation.
+- Rules that return filters, applied to every query, so access control lives in one place ([ADR 0002](docs/adr/0002-rules-return-filters.md)).
+- Hooks before and after create, update and delete.
+- Email and password auth with JWT access tokens, rotating refresh tokens and typed roles.
+- Password reset and email verification through a replaceable mailer, plus rate limiting on auth endpoints.
+- SQLite and PostgreSQL behind one `DB_URL` setting, with relations backed by foreign keys.
+- Migrations from code; destructive changes need confirmation.
+- Dev mode that rebuilds and restarts your project when files change.
 
-import (
-	"log"
+## Technologies Used
 
-	"github.com/NikitaBerezhnyj/orbit"
-)
+- [Go](https://go.dev/) 1.25, standard `net/http` and `database/sql`, no CGO.
+- [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite) and [pgx](https://github.com/jackc/pgx) for SQLite and PostgreSQL.
+- [golang-jwt](https://github.com/golang-jwt/jwt) and `golang.org/x/crypto` (argon2id) for auth.
+- [fsnotify](https://github.com/fsnotify/fsnotify) for dev mode.
+- [Astro Starlight](https://starlight.astro.build/) for the documentation site, GitHub Actions for CI, releases and Pages.
 
-func main() {
-	app, err := orbit.New()
-	if err != nil {
-		log.Fatal(err)
-	}
+## Getting Started
 
-	admin, user := orbit.Role("admin"), orbit.Role("user")
-	app.Roles(admin, user)
-	app.DefaultRole(user)
+To get started with Orbit development, follow these steps:
 
-	app.Collection("posts", orbit.Fields{
-		"title":    orbit.String().Required(),
-		"body":     orbit.String(),
-		"owner_id": orbit.Relation("users").Required().OnDelete(orbit.Cascade),
-	})
+1. Install Go 1.25 or newer. Install Node.js 22 only if you work on the website, and Docker only if you want to run the PostgreSQL tests.
 
-	ownerOrAdmin := func(c *orbit.Ctx) orbit.Filter {
-		switch {
-		case c.User == nil:
-			return nil
-		case c.User.Role == admin:
-			return orbit.Allow()
-		}
-		return orbit.Eq("owner_id", c.User.ID)
-	}
+2. Clone the repository:
 
-	app.Read("posts", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
-	app.Create("posts", func(c *orbit.Ctx) bool { return c.User != nil })
-	app.Update("posts", ownerOrAdmin)
-	app.Delete("posts", ownerOrAdmin)
-
-	app.BeforeCreate("posts", func(c *orbit.Ctx, r *orbit.Record) error {
-		r.Set("owner_id", c.User.ID)
-		return nil
-	})
-
-	if err := app.Run(); err != nil {
-		log.Fatal(err)
-	}
-}
+```bash
+git clone https://github.com/NikitaBerezhnyj/orbit.git
+cd orbit
 ```
 
-## Install and quickstart
+3. Build and run the tests:
 
-Requires Go 1.25 or newer.
+```bash
+go build ./... && go vet ./... && go test ./...
+```
 
-```sh
-go install github.com/NikitaBerezhnyj/orbit/cmd/orbit@latest
+4. Optional: run the PostgreSQL tests. Without the variable they are skipped.
 
+```bash
+docker run --rm -d --name orbit-pg -p 5432:5432 -e POSTGRES_PASSWORD=orbit -e POSTGRES_DB=orbit_test postgres:16-alpine
+export ORBIT_TEST_PG_URL="postgres://postgres:orbit@localhost:5432/orbit_test?sslmode=disable"
+go test ./...
+```
+
+5. Optional: build the website.
+
+```bash
+npm --prefix website install
+npm --prefix website run dev
+```
+
+Project layout:
+
+| Path | What it holds |
+| --- | --- |
+| `/` | the public API, package `orbit` |
+| `cmd/orbit/` | the CLI |
+| `internal/` | store and dialects, schema and migrations, auth, mail, rate limiting, REST API, dev mode |
+| `examples/blog/` | a complete example project, also used by the tests |
+| `website/` | the documentation site |
+| `docs/` | spec, plan, roadmap, glossary and architecture decisions |
+
+Start with [docs/SPEC.md](docs/SPEC.md), [docs/GLOSSARY.md](docs/GLOSSARY.md) and [docs/adr/](docs/adr/). Planned work is in [docs/ROADMAP.md](docs/ROADMAP.md). The version is in [`VERSION`](VERSION): changing it on `main` publishes a release.
+
+## Usage
+
+Once Orbit builds, you can try it on a new project:
+
+1. Install the CLI from your checkout:
+
+```bash
+go install ./cmd/orbit
+```
+
+2. Scaffold a project and start it in dev mode:
+
+```bash
 orbit init example.com/myapp myapp
 cd myapp
 orbit dev
 ```
 
-Configuration comes from the environment (see `.env.example` in the generated project): `PORT`, `DB_URL` (`sqlite:./orbit.db` or `postgres://...`), `JWT_SECRET` (at least 32 characters), `ENV`, `APP_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` and `TRUST_PROXY`. See the [configuration reference](https://nikitaberezhnyj.github.io/orbit/reference/configuration/).
+3. Open `http://localhost:8080/health`, then follow the [quickstart](https://nikitaberezhnyj.github.io/orbit/start/quickstart/) to add collections, rules and hooks.
 
-| Command | What it does |
-| --- | --- |
-| `orbit init <module> [dir]` | scaffold a new project |
-| `orbit dev` | rebuild and restart the project on change |
-| `orbit start` | build and run the project |
-| `orbit migrate [flags]` | build the project and run its migrations |
+For the CLI commands, configuration and guides, see the [documentation](https://nikitaberezhnyj.github.io/orbit). A full working project is in [`examples/blog`](examples/blog).
 
-## Links
+## License & Community Guidelines
 
-- Documentation: https://nikitaberezhnyj.github.io/orbit
-- [Contributing](CONTRIBUTING.md)
-- [Security policy](SECURITY.md)
-
-## License
-
-[MIT](LICENSE)
+- [License](LICENSE) — project license (MIT).
+- [Code of Conduct](CODE_OF_CONDUCT.md) — expected behavior for contributors.
+- [Contributing Guide](CONTRIBUTING.md) — how to help the project.
+- [Security Policy](SECURITY.md) — reporting security issues.
