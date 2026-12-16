@@ -25,6 +25,7 @@ type App struct {
 
 	collections []*schema.Collection
 	roles       auth.Roles
+	permissions []Permission
 	userFields  Fields
 	rules       *api.Rules
 	hooks       *api.Hooks
@@ -80,6 +81,11 @@ func (a *App) Collection(name string, fields Fields) {
 // Roles declares roles. It may be called more than once.
 func (a *App) Roles(roles ...Role) {
 	a.roles.Declared = append(a.roles.Declared, roles...)
+}
+
+// Permissions declares permissions that roles may be granted with Role.Grant.
+func (a *App) Permissions(p ...Permission) {
+	a.permissions = append(a.permissions, p...)
 }
 
 // DefaultRole sets the role new users get. It must be declared with Roles.

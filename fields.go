@@ -10,6 +10,8 @@ type (
 	Field  = schema.Field
 	Role   = auth.Role
 	User   = auth.User
+
+	Permission = auth.Permission
 )
 
 var (
