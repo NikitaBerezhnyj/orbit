@@ -1,0 +1,340 @@
+package orbit
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/NikitaBerezhnyj/orbit/internal/schema"
+)
+
+// ValidationError maps field names to what is wrong with their input. A Route that returns one answers 400.
+type ValidationError = schema.ValidationError
+
+var (
+	// ErrForbidden makes a Route answer 403.
+	ErrForbidden = errors.New("orbit: forbidden")
+	// ErrUnauthorized makes a Route answer 401.
+	ErrUnauthorized = errors.New("orbit: unauthorized")
+)
+
+const maxRouteBody = 1 << 20
+
+type routeInfo struct {
+	Method, Path string
+	Summary      string
+	Auth         bool
+	In, Out      reflect.Type
+}
+
+type routeConfig struct {
+	summary string
+	auth    bool
+}
+
+// RouteOption configures a Route.
+type RouteOption func(*routeConfig)
+
+// Summary sets the one-line description of a route in the specification.
+func Summary(text string) RouteOption { return func(c *routeConfig) { c.summary = text } }
+
+// RequireAuth makes a route answer 401 to anonymous callers and marks it as secured in the specification.
+func RequireAuth() RouteOption { return func(c *routeConfig) { c.auth = true } }
+
+type rawBody interface{ setBody([]byte) error }
+
+// Raw as a field of a Route's In holds the whole request body: the unread bytes, for signature
+// checks, and the body decoded as JSON into Value.
+type Raw[T any] struct {
+	Bytes []byte
+	Value T
+}
+
+func (r *Raw[T]) setBody(b []byte) error {
+	r.Bytes = b
+	return json.Unmarshal(b, &r.Value)
+}
+
+type redirectError string
+
+func (r redirectError) Error() string { return "orbit: redirect to " + string(r) }
+
+// Redirect, returned as the error of a Route, answers 302 with the given location.
+func Redirect(url string) error { return redirectError(url) }
+
+type source int
+
+const (
+	fromJSON source = iota
+	fromPath
+	fromQuery
+	fromHeader
+	fromBody
+)
+
+type inField struct {
+	index int
+	src   source
+	name  string
+}
+
+// Route registers a typed handler for a net/http method pattern such as "POST /api/posts/{id}/publish".
+// Registration problems are reported by App.Start.
+func Route[In, Out any](a *App, pattern string, fn func(*Ctx, In) (Out, error), opts ...RouteOption) {
+	var cfg routeConfig
+	for _, o := range opts {
+		o(&cfg)
+	}
+	fields, err := inFields(reflect.TypeFor[In](), pattern)
+	if err != nil {
+		a.routeErrs = append(a.routeErrs, fmt.Errorf("orbit: route %q: %w", pattern, err))
+		return
+	}
+	hasJSON := false
+	for _, f := range fields {
+		hasJSON = hasJSON || f.src == fromJSON
+	}
+	h := func(w http.ResponseWriter, r *http.Request) {
+		c := CtxFrom(r)
+		if cfg.auth && (c == nil || c.User == nil) {
+			routeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		var in In
+		if err := fillIn(reflect.ValueOf(&in).Elem(), fields, hasJSON, w, r); err != nil {
+			routeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		out, err := fn(c, in)
+		if err != nil {
+			writeRouteError(w, r, err)
+			return
+		}
+		body, err := json.Marshal(out)
+		if err != nil {
+			log.Printf("orbit: route %q: %v", pattern, err)
+			routeError(w, http.StatusInternalServerError, "internal error")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(body)
+	}
+	if err := a.handle(pattern, http.HandlerFunc(h)); err != nil {
+		a.routeErrs = append(a.routeErrs, fmt.Errorf("orbit: route %q: %w", pattern, err))
+		return
+	}
+	method, path, ok := strings.Cut(pattern, " ")
+	if !ok {
+		method, path = "", pattern
+	}
+	a.routes = append(a.routes, routeInfo{method, strings.TrimSpace(path), cfg.summary, cfg.auth, reflect.TypeFor[In](), reflect.TypeFor[Out]()})
+}
+
+func (a *App) handle(pattern string, h http.Handler) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v", r)
+		}
+	}()
+	a.mux.Handle(pattern, h)
+	return nil
+}
+
+func inFields(t reflect.Type, pattern string) ([]inField, error) {
+	if t.Kind() != reflect.Struct {
+		return nil, fmt.Errorf("input type %s must be a struct", t)
+	}
+	var fields []inField
+	paths := map[string]bool{}
+	for i := range t.NumField() {
+		sf := t.Field(i)
+		if !sf.IsExported() {
+			continue
+		}
+		if reflect.PointerTo(sf.Type).Implements(reflect.TypeFor[rawBody]()) {
+			fields = append(fields, inField{index: i, src: fromBody})
+			continue
+		}
+		for _, s := range []struct {
+			tag string
+			src source
+		}{{"json", fromJSON}, {"path", fromPath}, {"query", fromQuery}, {"header", fromHeader}} {
+			name, _, _ := strings.Cut(sf.Tag.Get(s.tag), ",")
+			if name == "" || name == "-" {
+				continue
+			}
+			if s.src != fromJSON && !scalarKind(sf.Type) {
+				return nil, fmt.Errorf("field %s: %s tags need a string, number or bool", sf.Name, s.tag)
+			}
+			if s.src == fromPath {
+				paths[name] = true
+			}
+			fields = append(fields, inField{i, s.src, name})
+			break
+		}
+	}
+	params := pathParams(pattern)
+	for _, p := range params {
+		if !paths[p] {
+			return nil, fmt.Errorf("path parameter {%s} has no `path:%q` field in %s", p, p, t)
+		}
+	}
+	for p := range paths {
+		if !slices.Contains(params, p) {
+			return nil, fmt.Errorf("field with `path:%q` has no {%s} in the pattern", p, p)
+		}
+	}
+	return fields, nil
+}
+
+func pathParams(pattern string) []string {
+	var out []string
+	for rest := pattern; ; {
+		_, after, ok := strings.Cut(rest, "{")
+		if !ok {
+			return out
+		}
+		name, rest2, ok := strings.Cut(after, "}")
+		if !ok {
+			return out
+		}
+		rest = rest2
+		if name = strings.TrimSuffix(name, "..."); name != "$" && name != "" {
+			out = append(out, name)
+		}
+	}
+}
+
+func scalarKind(t reflect.Type) bool {
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.String, reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
+		return true
+	}
+	return false
+}
+
+func fillIn(in reflect.Value, fields []inField, hasJSON bool, w http.ResponseWriter, r *http.Request) error {
+	var body []byte
+	needBody := hasJSON
+	for _, f := range fields {
+		needBody = needBody || f.src == fromBody
+	}
+	if needBody {
+		var err error
+		if body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxRouteBody)); err != nil {
+			return errors.New("invalid body")
+		}
+	}
+	var obj map[string]json.RawMessage
+	if hasJSON {
+		if len(bytes.TrimSpace(body)) > 0 {
+			if err := json.Unmarshal(body, &obj); err != nil {
+				return errors.New("invalid JSON body")
+			}
+		}
+	}
+	query := r.URL.Query()
+	for _, f := range fields {
+		fv := in.Field(f.index)
+		switch f.src {
+		case fromBody:
+			if err := fv.Addr().Interface().(rawBody).setBody(body); err != nil {
+				return errors.New("invalid JSON body")
+			}
+		case fromJSON:
+			if raw, ok := obj[f.name]; ok {
+				if err := json.Unmarshal(raw, fv.Addr().Interface()); err != nil {
+					return fmt.Errorf("invalid value for %s", f.name)
+				}
+			}
+		default:
+			var vals []string
+			switch f.src {
+			case fromPath:
+				vals = []string{r.PathValue(f.name)}
+			case fromQuery:
+				vals = query[f.name]
+			case fromHeader:
+				vals = r.Header.Values(f.name)
+			}
+			if len(vals) == 0 {
+				continue
+			}
+			if err := setScalar(fv, vals[0]); err != nil {
+				return fmt.Errorf("invalid value for %s", f.name)
+			}
+		}
+	}
+	return nil
+}
+
+func setScalar(v reflect.Value, s string) error {
+	if v.Kind() == reflect.Pointer {
+		v.Set(reflect.New(v.Type().Elem()))
+		v = v.Elem()
+	}
+	var err error
+	switch v.Kind() {
+	case reflect.String:
+		v.SetString(s)
+	case reflect.Bool:
+		var b bool
+		if b, err = strconv.ParseBool(s); err == nil {
+			v.SetBool(b)
+		}
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		var n int64
+		if n, err = strconv.ParseInt(s, 10, v.Type().Bits()); err == nil {
+			v.SetInt(n)
+		}
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		var n uint64
+		if n, err = strconv.ParseUint(s, 10, v.Type().Bits()); err == nil {
+			v.SetUint(n)
+		}
+	default:
+		var f float64
+		if f, err = strconv.ParseFloat(s, v.Type().Bits()); err == nil {
+			v.SetFloat(f)
+		}
+	}
+	return err
+}
+
+func writeRouteError(w http.ResponseWriter, r *http.Request, err error) {
+	var redirect redirectError
+	var ve ValidationError
+	switch {
+	case errors.As(err, &redirect):
+		http.Redirect(w, r, string(redirect), http.StatusFound)
+	case errors.Is(err, ErrNotFound):
+		routeError(w, http.StatusNotFound, "not found")
+	case errors.Is(err, ErrForbidden):
+		routeError(w, http.StatusForbidden, "forbidden")
+	case errors.Is(err, ErrUnauthorized):
+		routeError(w, http.StatusUnauthorized, "unauthorized")
+	case errors.As(err, &ve):
+		routeError(w, http.StatusBadRequest, ve.Error())
+	default:
+		log.Printf("orbit: %s %s: %v", r.Method, r.URL.Path, err)
+		routeError(w, http.StatusInternalServerError, "internal error")
+	}
+}
+
+func routeError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
