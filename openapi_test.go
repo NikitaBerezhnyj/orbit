@@ -3,6 +3,7 @@ package orbit
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -66,6 +67,40 @@ func TestOpenAPIListsCollectionsRoutesAndDocumentedHandlers(t *testing.T) {
 	}
 	if paths["/api/posts/{id}/publish"]["post"].(map[string]any)["summary"] != "Publish" {
 		t.Error("typed route summary lost")
+	}
+}
+
+func TestSwaggerUIPage(t *testing.T) {
+	for _, c := range []struct {
+		env   string
+		setup func(*App)
+		want  int
+	}{
+		{"development", func(*App) {}, 200},
+		{"production", func(*App) {}, 404},
+		{"production", func(a *App) { a.OpenAPI(true) }, 200},
+		{"development", func(a *App) { a.OpenAPI(false) }, 404},
+	} {
+		app, err := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret, Env: c.env})
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.Roles(Role("user"))
+		app.DefaultRole(Role("user"))
+		c.setup(app)
+		rec := call(serve(t, app), "GET", "/api/docs", "")
+		if rec.Code != c.want {
+			t.Errorf("ENV=%s: status %d, want %d", c.env, rec.Code, c.want)
+			continue
+		}
+		if c.want != 200 {
+			continue
+		}
+		body := rec.Body.String()
+		if !strings.Contains(rec.Header().Get("Content-Type"), "text/html") ||
+			!strings.Contains(body, "swagger-ui") || !strings.Contains(body, "/api/openapi.json") {
+			t.Errorf("ENV=%s: not a Swagger UI page: %s", c.env, body)
+		}
 	}
 }
 

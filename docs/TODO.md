@@ -203,7 +203,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `internal/openapi` builds an OpenAPI 3.1 document from collections (fields, types, required, relations, `expand`, list parameters), the auth endpoints and the recorded typed routes (JSON schemas by reflection over the Go types, `RequireAuth` as a bearer security scheme, redirects as 302). `GET /api/openapi.json`; `app.OpenAPI(bool)`; default on only with `ENV=development`. `app.Handle` and `HandleFunc` accept an optional trailing `orbit.Doc{Summary, Request, Responses}` (content type plus example value per request and per status); routes without it are omitted. No new dependency.
   - Done when: tests cover the collection, auth and typed-route paths and schemas, a documented and an undocumented raw route, and the enabled and disabled defaults per `ENV`.
   - Check: `go test ./internal/openapi/... ./...`
-- [ ] feat: serve Swagger UI
+- [x] feat: serve Swagger UI
   - Do: `GET /api/docs` returns one HTML page that loads Swagger UI from a CDN and points at `/api/openapi.json`; the same enable rules as the specification.
   - Done when: tests cover the page, its enabled and disabled states.
   - Check: `go test ./...`

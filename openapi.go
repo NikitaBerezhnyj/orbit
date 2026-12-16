@@ -2,6 +2,7 @@ package orbit
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 
 	"github.com/NikitaBerezhnyj/orbit/internal/openapi"
@@ -34,8 +35,8 @@ func (d Doc) route(pattern string) openapi.Route {
 	return r
 }
 
-// OpenAPI turns the generated specification at GET /api/openapi.json on or off. Without a call it
-// is on only when ENV is development.
+// OpenAPI turns the generated specification at GET /api/openapi.json and the Swagger UI page at
+// GET /api/docs on or off. Without a call they are on only when ENV is development.
 func (a *App) OpenAPI(enabled bool) {
 	a.openAPI = &enabled
 }
@@ -60,5 +61,24 @@ func (a *App) serveOpenAPI(collections []*schema.Collection) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(body)
 	})
+	a.mux.HandleFunc("GET /api/docs", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		io.WriteString(w, swaggerPage)
+	})
 }
+
+const swaggerPage = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Orbit API</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>SwaggerUIBundle({url: "/api/openapi.json", dom_id: "#swagger-ui"})</script>
+</body>
+</html>
+`
 
