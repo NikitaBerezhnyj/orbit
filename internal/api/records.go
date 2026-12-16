@@ -61,6 +61,10 @@ func (rc *Records) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.Filter = filter
+	fields, ok := expandFields(w, r, col)
+	if !ok {
+		return
+	}
 	total, err := rc.store.Count(r.Context(), col.Name, filter)
 	if err != nil {
 		serverError(w, err)
@@ -75,6 +79,10 @@ func (rc *Records) list(w http.ResponseWriter, r *http.Request) {
 	for i, row := range rows {
 		items[i] = col.Public(row)
 	}
+	if err := rc.expand(r.Context(), c, col, fields, rows, items); err != nil {
+		serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
 }
 
@@ -88,6 +96,10 @@ func (rc *Records) get(w http.ResponseWriter, r *http.Request) {
 		denied(w, c)
 		return
 	}
+	fields, ok := expandFields(w, r, col)
+	if !ok {
+		return
+	}
 	rows, err := rc.store.Select(r.Context(), col.Name, store.Query{Filter: filter, Limit: 1})
 	if err != nil {
 		serverError(w, err)
@@ -97,7 +109,12 @@ func (rc *Records) get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, col.Public(rows[0]))
+	items := []store.Record{col.Public(rows[0])}
+	if err := rc.expand(r.Context(), c, col, fields, rows, items); err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items[0])
 }
 
 func (rc *Records) create(w http.ResponseWriter, r *http.Request) {
@@ -297,6 +314,7 @@ func parseQuery(w http.ResponseWriter, r *http.Request, col *schema.Collection) 
 				return q, false
 			}
 			q.Offset = n
+		case "expand":
 		case "sort":
 			for _, f := range strings.Split(val, ",") {
 				if !col.Sortable(strings.TrimPrefix(f, "-")) {
