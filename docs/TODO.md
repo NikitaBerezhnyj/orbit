@@ -1,6 +1,6 @@
 # TODO
 
-Plan for v0.1 to v0.3. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY.md and docs/adr/ before starting a task. The check for every Go task is at least `go build ./... && go vet ./... && go test ./...`.
+Plan for v0.1 to v0.4. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY.md and docs/adr/ before starting a task. The check for every Go task is at least `go build ./... && go vet ./... && go test ./...`.
 
 ## chore: reset to the library skeleton
 
@@ -224,4 +224,71 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 - [x] chore: bump the version to 0.3.0
   - Do: set `VERSION` to `0.3.0`. Remove v0.3 from docs/ROADMAP.md and make the SPEC "Current state" say v0.3 is released.
   - Done when: `VERSION` is `0.3.0`.
+  - Check: `go build ./... && go vet ./...`
+
+## feat: plugins and file storage
+
+- [ ] feat: add the plugin mechanism
+  - Do: `orbit.Plugin` (`Install(*App) error`) and `App.Use(p)` per docs/adr/0009; plugins are installed in order at startup before the schema is synced, an error stops startup and names the plugin; installing the same plugin twice is a startup error.
+  - Done when: tests cover installation order, a plugin registering a collection, a hook and a route, an error stopping startup, and a duplicate.
+  - Check: `go test ./...`
+- [ ] feat: add the Storage interface with local disk
+  - Do: `orbit.Storage` (`Put(ctx, key, reader, contentType) error`, `Get(ctx, key) (io.ReadCloser, error)`, `Delete(ctx, key) error`, with a sentinel for a missing key), local disk implementation under `STORAGE_PATH` (default `./orbit-files`; keys are validated and can never leave the directory), `App.Storage(s)` to replace it, `Ctx.Storage` for custom code and hooks. Add `STORAGE_PATH` to `.env.example` and the scaffold templates, a volume for it in the scaffolded `docker-compose.yaml`, and the directory to the scaffolded `.gitignore`.
+  - Done when: tests cover put, get, delete, a missing key, a path-traversal attempt in a key and replacing the storage.
+  - Check: `go test ./...`
+- [ ] feat: add the file field
+  - Do: `orbit.File()` with `.Required()`, `.MaxSize(n)` and `.Types(...)` as described in docs/SPEC.md (File fields). The column stores JSON metadata, create and PATCH accept `multipart/form-data` (the content type is detected from the bytes), the output shows `name`, `size`, `type` and `url`, never the key. Replacing a file and deleting a record remove the old file after the commit and only log failures. A file sent to a collection without a file field, a JSON body for a collection that requires a file, a file that is too large, of a wrong type or missing is 400. Migrations treat a file column like a text column. Add an avatar to `examples/blog`.
+  - Done when: tests cover upload, replacement, deletion cleanup, each 400 case, a rollback leaving no stored file, and run on both databases.
+  - Check: `go test ./internal/... ./examples/...`
+- [ ] feat: serve stored files
+  - Do: `GET /api/files/{collection}/{id}/{field}` under the record's read rule (a hidden record or an empty field is 404), streamed from the storage with `Content-Type`, `X-Content-Type-Options: nosniff` and `Content-Disposition: attachment`; `?inline=1` shows the file inline only when its type is neither HTML nor SVG.
+  - Done when: tests cover a visible and a hidden record, anonymous access, attachment and inline modes, the HTML and SVG exception and a missing file in the storage.
+  - Check: `go test ./...`
+
+## feat: s3 storage plugin
+
+- [ ] feat: add the S3 storage plugin
+  - Do: `plugins/s3` with `s3.New(s3.Config{Endpoint, Region, Bucket, AccessKey, SecretKey, PathStyle})` implementing `orbit.Storage` and `orbit.Plugin`. Sign requests with AWS Signature V4 written on top of `net/http` (`Put`, `Get`, `Delete`; hash the body, spooling it to a temporary file when it is not seekable, or use the unsigned payload marker only over HTTPS); path-style and virtual-hosted addressing; errors for a missing key map to the storage sentinel; no new dependency. Unit tests check the signature against the documented AWS example values.
+  - Done when: signing tests pass against known vectors, tests against a fake S3 server cover the three operations, path-style, a missing key and a failed request.
+  - Check: `go test ./plugins/...`
+- [ ] chore: test the S3 plugin against MinIO in CI
+  - Do: add a `minio/minio` service container to the `check` job of `.github/workflows/release.yml`, create a bucket, export `ORBIT_TEST_S3_ENDPOINT`, `ORBIT_TEST_S3_ACCESS_KEY` and `ORBIT_TEST_S3_SECRET_KEY`. The S3 integration test skips when they are unset and fails with `ORBIT_REQUIRE_S3=1`; document the local `docker run` in docs/PROGRESS.md. Run it locally against a MinIO container if Docker is available.
+  - Done when: an integration test uploads, reads and deletes a file through a collection's file field on MinIO.
+  - Check: `go test ./plugins/...`
+
+## feat: file upload and download in typed routes
+
+- [ ] feat: add Upload and Download to typed routes
+  - Do: `orbit.Upload` in `In` with `form:"name"` (multipart, `Name`, `Size`, `Type`, `Open()`, text parts via `form:`) and `orbit.Download{Name, ContentType, Reader}` as `Out` per docs/SPEC.md (Upload and Download). Startup errors for `Upload` without `form:` and for `json:` mixed with `form:`. Use both in `examples/blog` (for example a CSV export of posts).
+  - Done when: tests cover a multipart request with text and file parts, the startup errors, a download with headers and a closing reader, and a download on a POST route.
+  - Check: `go test ./...`
+- [ ] feat: describe files in the OpenAPI specification
+  - Do: file fields as `binary` with the response shape, the files endpoint, `Upload` routes as `multipart/form-data`, `Download` routes as binary responses with their content type.
+  - Done when: tests cover each of the four additions.
+  - Check: `go test ./internal/openapi/... ./...`
+
+## feat: realtime
+
+- [ ] feat: add realtime subscriptions over SSE
+  - Do: `internal/realtime` hub and `GET /api/realtime?collections=...` per docs/adr/0008: unknown collections are 400, events `create`, `update`, `delete` emitted after the commit from the CRUD API and `orbit.Typed`, per-subscriber visibility check by one `WHERE id = ? AND <rule filter>` query, a delete decided before the delete inside the transaction and sent with the id only, a keep-alive comment every 25 seconds, slow subscribers dropped instead of blocking writers, subscribers removed when the client disconnects, anonymous subscribers when the rule allows them. The stream closes when the session ends or the access token expires.
+  - Done when: tests cover each event type, a rule hiding a record from one of two subscribers, a delete event with only the id, a rolled-back write sending nothing, an anonymous subscriber, a closed session ending the stream, a slow subscriber, on both databases.
+  - Check: `go test ./...`
+- [ ] feat: add realtime tickets
+  - Do: `POST /api/realtime/ticket` (authenticated) returns a random ticket valid 30 seconds and usable once, bound to the user's session, kept in memory with expired entries dropped; `GET /api/realtime?ticket=...` accepts it in place of `Authorization`. The ticket never grants more than the user has.
+  - Done when: tests cover a valid ticket, reuse, expiry (fake clock), a ticket after logout, an anonymous request for a ticket (401) and bounded memory.
+  - Check: `go test ./...`
+- [ ] feat: describe realtime in the OpenAPI specification
+  - Do: add the realtime stream and the ticket endpoint to the generated specification.
+  - Done when: tests cover both paths in the document.
+  - Check: `go test ./internal/openapi/... ./...`
+
+## docs: v0.4 documentation and release
+
+- [ ] docs: update the website and README for v0.4
+  - Do: new or updated pages: plugins and `app.Use`, file fields and storage (local disk, `STORAGE_PATH`), the S3 plugin with notes for MinIO, R2, B2 and Spaces, Upload and Download in typed routes, realtime with an `EventSource` example using a ticket and a `fetch` example using the header, configuration reference (`STORAGE_PATH`), deployment (storage volume), OpenAPI additions, roadmap page from docs/ROADMAP.md. Update README. Every code sample is checked against the real API or `examples/blog`.
+  - Done when: the site builds and no page says file storage or realtime is missing.
+  - Check: `npm --prefix website install && npm --prefix website run build`
+- [ ] chore: bump the version to 0.4.0
+  - Do: set `VERSION` to `0.4.0`. Make sure docs/ROADMAP.md no longer lists v0.4 and the SPEC "Current state" says v0.4 is released.
+  - Done when: `VERSION` is `0.4.0`.
   - Check: `go build ./... && go vet ./...`

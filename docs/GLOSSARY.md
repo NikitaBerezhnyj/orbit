@@ -68,6 +68,22 @@ _Avoid_: scope, privilege
 A Go struct bound to a **Collection** that gives typed access to its **Records**; it never defines the schema.
 _Avoid_: model, entity
 
+**Plugin**:
+Go code installed with `app.Use` that extends an **App** through its public API, such as a storage backend.
+_Avoid_: extension, module, addon
+
+**Storage**:
+Where uploaded files are kept: local disk by default, replaceable by a **Plugin** such as S3.
+_Avoid_: bucket, file system
+
+**Subscription**:
+An open realtime stream of one client that receives events only for the **Records** its **Rules** allow it to read.
+_Avoid_: channel, listener
+
+**Ticket**:
+A short-lived, single-use value that lets a browser open a **Subscription** without sending an `Authorization` header.
+_Avoid_: session, token (those are the sign-in credentials)
+
 ## Mail
 
 **Mailer**:
