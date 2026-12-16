@@ -129,3 +129,38 @@ func TestBlogRules(t *testing.T) {
 		}
 	})
 }
+
+func TestBlogExpandOwner(t *testing.T) {
+	storetest.EachURL(t, func(t *testing.T, dbURL string) {
+		t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
+		t.Setenv("DB_URL", dbURL)
+		app, err := orbit.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		Setup(app)
+		stop, err := app.Start(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stop()
+		c := client{t, app.Handler()}
+
+		alice, aliceID := c.register("alice@example.com")
+		_, out := c.do(alice, "POST", "/api/collections/posts/records", map[string]any{"title": "Hello", "owner_id": "forged"})
+		path := "/api/collections/posts/records/" + out["id"].(string) + "?expand=owner_id"
+
+		code, out := c.do(alice, "GET", path, nil)
+		ex, _ := out["expand"].(map[string]any)
+		owner, _ := ex["owner_id"].(map[string]any)
+		if code != http.StatusOK || out["owner_id"] != aliceID || owner["email"] != "alice@example.com" {
+			t.Fatalf("signed-in expand: %d %v", code, out)
+		}
+		if _, leaked := owner["password"]; leaked {
+			t.Error("password leaked in expanded owner")
+		}
+		if code, out := c.do("", "GET", path, nil); code != http.StatusOK || out["expand"] != nil {
+			t.Fatalf("anonymous expand must omit the owner: %d %v", code, out)
+		}
+	})
+}

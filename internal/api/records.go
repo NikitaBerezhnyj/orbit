@@ -35,6 +35,7 @@ func NewRecords(s *store.Store, rules *Rules, hooks *Hooks, collections ...*sche
 	for _, c := range collections {
 		r.collections[c.Name] = c
 	}
+	s.SetPaths(schema.PathResolver(r.collections))
 	return r
 }
 
@@ -51,7 +52,7 @@ func (rc *Records) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	q, ok := parseQuery(w, r, col)
+	q, ok := rc.parseQuery(w, r, col)
 	if !ok {
 		return
 	}
@@ -61,6 +62,10 @@ func (rc *Records) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q.Filter = filter
+	fields, ok := expandFields(w, r, col)
+	if !ok {
+		return
+	}
 	total, err := rc.store.Count(r.Context(), col.Name, filter)
 	if err != nil {
 		serverError(w, err)
@@ -75,6 +80,10 @@ func (rc *Records) list(w http.ResponseWriter, r *http.Request) {
 	for i, row := range rows {
 		items[i] = col.Public(row)
 	}
+	if err := rc.expand(r.Context(), c, col, fields, rows, items); err != nil {
+		serverError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
 }
 
@@ -88,6 +97,10 @@ func (rc *Records) get(w http.ResponseWriter, r *http.Request) {
 		denied(w, c)
 		return
 	}
+	fields, ok := expandFields(w, r, col)
+	if !ok {
+		return
+	}
 	rows, err := rc.store.Select(r.Context(), col.Name, store.Query{Filter: filter, Limit: 1})
 	if err != nil {
 		serverError(w, err)
@@ -97,7 +110,12 @@ func (rc *Records) get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, col.Public(rows[0]))
+	items := []store.Record{col.Public(rows[0])}
+	if err := rc.expand(r.Context(), c, col, fields, rows, items); err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items[0])
 }
 
 func (rc *Records) create(w http.ResponseWriter, r *http.Request) {
@@ -277,7 +295,7 @@ func denied(w http.ResponseWriter, c *Ctx) {
 }
 
 // parseQuery reads limit, offset, sort and equality filters. The result sorts by id last so pages are stable.
-func parseQuery(w http.ResponseWriter, r *http.Request, col *schema.Collection) (store.Query, bool) {
+func (rc *Records) parseQuery(w http.ResponseWriter, r *http.Request, col *schema.Collection) (store.Query, bool) {
 	q := store.Query{Limit: defaultLimit}
 	var eqs []store.Filter
 	for key, vals := range r.URL.Query() {
@@ -297,6 +315,7 @@ func parseQuery(w http.ResponseWriter, r *http.Request, col *schema.Collection) 
 				return q, false
 			}
 			q.Offset = n
+		case "expand":
 		case "sort":
 			for _, f := range strings.Split(val, ",") {
 				if !col.Sortable(strings.TrimPrefix(f, "-")) {
@@ -306,7 +325,13 @@ func parseQuery(w http.ResponseWriter, r *http.Request, col *schema.Collection) 
 				q.Sort = append(q.Sort, f)
 			}
 		default:
-			v, err := col.ParseQuery(key, val)
+			var v any
+			var err error
+			if strings.Contains(key, ".") {
+				v, err = schema.ParsePathQuery(rc.collections, col, key, val)
+			} else {
+				v, err = col.ParseQuery(key, val)
+			}
 			if err != nil {
 				writeError(w, http.StatusBadRequest, err.Error())
 				return q, false

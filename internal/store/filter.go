@@ -18,12 +18,91 @@ func ident(name string) (string, error) {
 
 // Filter is a condition tree compiled to parameterised SQL.
 type Filter interface {
-	sql() (string, []any, error)
+	sql(sc *scope) (string, []any, error)
+}
+
+// PathResolver tells the store about the schema so filters can follow relations.
+// It reports whether field of table may be filtered on and, for a relation, the table it points to.
+type PathResolver func(table, field string) (target string, ok bool)
+
+const maxPathSegments = 3
+
+// scope is the table a filter is compiled for.
+type scope struct {
+	table string
+	paths PathResolver
+}
+
+// column compiles a condition on field, which is a column or a dotted path of at most two relations
+// followed by a column; build receives the (qualified) column expression.
+func (sc *scope) column(field string, build func(col string) (string, []any)) (string, []any, error) {
+	if !strings.Contains(field, ".") {
+		col, err := ident(field)
+		if err != nil {
+			return "", nil, err
+		}
+		cond, args := build(col)
+		return cond, args, nil
+	}
+	segs := strings.Split(field, ".")
+	if len(segs) > maxPathSegments {
+		return "", nil, fmt.Errorf("store: path %q has more than two relations", field)
+	}
+	if sc.paths == nil {
+		return "", nil, fmt.Errorf("store: filter path %q is not supported here", field)
+	}
+	outer, err := ident(sc.table)
+	if err != nil {
+		return "", nil, err
+	}
+	return sc.walk(field, segs, sc.table, outer, 1, build)
+}
+
+func (sc *scope) walk(path string, segs []string, table, outer string, depth int, build func(string) (string, []any)) (string, []any, error) {
+	seg := segs[0]
+	col, err := ident(seg)
+	if err != nil {
+		return "", nil, err
+	}
+	target, ok := sc.paths(table, seg)
+	if !ok {
+		return "", nil, fmt.Errorf("store: invalid filter path %q", path)
+	}
+	if len(segs) == 1 {
+		return "", nil, fmt.Errorf("store: filter path %q must end in a field", path)
+	}
+	if target == "" {
+		return "", nil, fmt.Errorf("store: %q in %q is not a relation", seg, path)
+	}
+	tbl, err := ident(target)
+	if err != nil {
+		return "", nil, err
+	}
+	alias := fmt.Sprintf(`"t%d"`, depth)
+	var inner string
+	var args []any
+	if len(segs) == 2 {
+		last := segs[1]
+		if _, ok := sc.paths(target, last); !ok {
+			return "", nil, fmt.Errorf("store: invalid filter path %q", path)
+		}
+		lc, err := ident(last)
+		if err != nil {
+			return "", nil, err
+		}
+		inner, args = build(alias + "." + lc)
+	} else {
+		inner, args, err = sc.walk(path, segs[1:], target, alias, depth+1, build)
+		if err != nil {
+			return "", nil, err
+		}
+	}
+	return "EXISTS (SELECT 1 FROM " + tbl + " " + alias + " WHERE " + alias + `."id" = ` + outer + "." + col + " AND " + inner + ")", args, nil
 }
 
 type matchFilter bool
 
-func (m matchFilter) sql() (string, []any, error) {
+func (m matchFilter) sql(sc *scope) (string, []any, error) {
 	if m {
 		return "1=1", nil, nil
 	}
@@ -35,20 +114,18 @@ type cmpFilter struct {
 	value     any
 }
 
-func (c cmpFilter) sql() (string, []any, error) {
-	col, err := ident(c.field)
-	if err != nil {
-		return "", nil, err
-	}
-	if c.value == nil {
-		switch c.op {
-		case "=":
-			return col + " IS NULL", nil, nil
-		case "<>":
-			return col + " IS NOT NULL", nil, nil
+func (c cmpFilter) sql(sc *scope) (string, []any, error) {
+	return sc.column(c.field, func(col string) (string, []any) {
+		if c.value == nil {
+			switch c.op {
+			case "=":
+				return col + " IS NULL", nil
+			case "<>":
+				return col + " IS NOT NULL", nil
+			}
 		}
-	}
-	return col + " " + c.op + " ?", []any{c.value}, nil
+		return col + " " + c.op + " ?", []any{c.value}
+	})
 }
 
 type inFilter struct {
@@ -56,16 +133,14 @@ type inFilter struct {
 	values []any
 }
 
-func (f inFilter) sql() (string, []any, error) {
-	col, err := ident(f.field)
-	if err != nil {
-		return "", nil, err
-	}
+func (f inFilter) sql(sc *scope) (string, []any, error) {
 	if len(f.values) == 0 {
 		return "0=1", nil, nil
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?,", len(f.values)), ",")
-	return col + " IN (" + marks + ")", f.values, nil
+	return sc.column(f.field, func(col string) (string, []any) {
+		return col + " IN (" + marks + ")", f.values
+	})
 }
 
 type groupFilter struct {
@@ -74,9 +149,9 @@ type groupFilter struct {
 	filters []Filter
 }
 
-func (g groupFilter) sql() (string, []any, error) {
+func (g groupFilter) sql(sc *scope) (string, []any, error) {
 	if len(g.filters) == 0 {
-		return matchFilter(g.empty).sql()
+		return matchFilter(g.empty).sql(sc)
 	}
 	parts := make([]string, len(g.filters))
 	var args []any
@@ -84,7 +159,7 @@ func (g groupFilter) sql() (string, []any, error) {
 		if f == nil {
 			f = All()
 		}
-		s, a, err := f.sql()
+		s, a, err := f.sql(sc)
 		if err != nil {
 			return "", nil, err
 		}
@@ -110,13 +185,13 @@ func In(field string, values ...any) Filter { return inFilter{field, values} }
 func And(filters ...Filter) Filter { return groupFilter{"AND", true, filters} }
 func Or(filters ...Filter) Filter  { return groupFilter{"OR", false, filters} }
 
-func where(f Filter) (string, []any, error) {
+func (s *Store) where(table string, f Filter) (string, []any, error) {
 	if f == nil {
 		f = All()
 	}
-	s, args, err := f.sql()
+	cond, args, err := f.sql(&scope{table: table, paths: s.paths})
 	if err != nil {
 		return "", nil, err
 	}
-	return " WHERE " + s, args, nil
+	return " WHERE " + cond, args, nil
 }

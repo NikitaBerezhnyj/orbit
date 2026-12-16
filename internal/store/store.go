@@ -19,7 +19,11 @@ type Store struct {
 	db      conn
 	root    *sql.DB
 	dialect Dialect
+	paths   PathResolver
 }
+
+// SetPaths enables dotted relation paths in filters. Call it before the store is used concurrently.
+func (s *Store) SetPaths(r PathResolver) { s.paths = r }
 
 func (s *Store) Close() error { return s.root.Close() }
 
@@ -44,7 +48,7 @@ func (s *Store) Select(ctx context.Context, table string, q Query) ([]Record, er
 	if err != nil {
 		return nil, err
 	}
-	cond, args, err := where(q.Filter)
+	cond, args, err := s.where(table, q.Filter)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +119,7 @@ func (s *Store) Tx(ctx context.Context, fn func(*Tx) error) error {
 	if err != nil {
 		return err
 	}
-	if err := fn(&Tx{&Store{db: tx, root: s.root, dialect: s.dialect}}); err != nil {
+	if err := fn(&Tx{&Store{db: tx, root: s.root, dialect: s.dialect, paths: s.paths}}); err != nil {
 		tx.Rollback()
 		return err
 	}
@@ -142,7 +146,7 @@ func (s *Store) SchemaTx(ctx context.Context, fn func(*Tx) error) error {
 	if err != nil {
 		return err
 	}
-	err = fn(&Tx{&Store{db: tx, root: s.root, dialect: s.dialect}})
+	err = fn(&Tx{&Store{db: tx, root: s.root, dialect: s.dialect, paths: s.paths}})
 	if err == nil {
 		err = foreignKeyCheck(ctx, tx)
 	}
@@ -170,7 +174,7 @@ func (s *Store) Count(ctx context.Context, table string, f Filter) (int64, error
 	if err != nil {
 		return 0, err
 	}
-	cond, args, err := where(f)
+	cond, args, err := s.where(table, f)
 	if err != nil {
 		return 0, err
 	}
@@ -216,7 +220,7 @@ func (s *Store) Update(ctx context.Context, table string, f Filter, rec Record) 
 	if len(keys) == 0 {
 		return 0, fmt.Errorf("store: update without fields")
 	}
-	cond, condArgs, err := where(f)
+	cond, condArgs, err := s.where(table, f)
 	if err != nil {
 		return 0, err
 	}
@@ -239,7 +243,7 @@ func (s *Store) Delete(ctx context.Context, table string, f Filter) (int64, erro
 	if err != nil {
 		return 0, err
 	}
-	cond, args, err := where(f)
+	cond, args, err := s.where(table, f)
 	if err != nil {
 		return 0, err
 	}

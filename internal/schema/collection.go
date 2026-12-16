@@ -216,6 +216,15 @@ func (c *Collection) Public(rec store.Record) store.Record {
 	return out
 }
 
+// RelationTarget returns the collection that the relation field name points to.
+func (c *Collection) RelationTarget(name string) (string, bool) {
+	f := c.Fields[name]
+	if f == nil || f.kind != kindRelation {
+		return "", false
+	}
+	return f.target, true
+}
+
 // Sortable reports whether name may be used to sort or filter: any column except passwords.
 func (c *Collection) Sortable(name string) bool {
 	if reserved[name] {
