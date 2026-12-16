@@ -195,9 +195,13 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: openapi
 
+- [ ] feat: add typed routes
+  - Do: `orbit.Route[In, Out]` as described in docs/SPEC.md (Typed routes): fill `In` from `json:`, `path:`, `query:` and `header:` tags (unknown tag-less fields are ignored, wrong types give 400), write `Out` as JSON, map `orbit.ErrNotFound`, `ErrForbidden`, `ErrUnauthorized` and validation errors to statuses, hide other errors behind a generic 500, `orbit.Summary`, `orbit.RequireAuth`, `orbit.Raw[T]` (bytes and decoded value) and `orbit.Redirect`. Each route is also recorded in the App with its method, path, option values and the Go types of `In` and `Out` for the specification task. Registration problems (a path parameter with no `path:` field, duplicate pattern) are startup errors. Use one route in `examples/blog`.
+  - Done when: tests cover each tag source, error mapping, `RequireAuth` for anonymous and signed-in callers, `Raw` with a signature check, `Redirect`, malformed bodies and the registration errors.
+  - Check: `go test ./...`
 - [ ] feat: generate the OpenAPI specification
-  - Do: `internal/openapi` builds an OpenAPI 3.1 document from collections (fields, types, required, relations, `expand`, list parameters) and the auth endpoints; `GET /api/openapi.json`; `app.OpenAPI(bool)`; default on only with `ENV=development`. `app.Handle`/`HandleFunc` accept an optional trailing `orbit.Doc{Summary, Request, Response}` whose example values produce JSON schemas by reflection; routes without it are omitted. No new dependency.
-  - Done when: tests cover the collection and auth paths and schemas, a documented and an undocumented custom route, and the enabled/disabled defaults per `ENV`.
+  - Do: `internal/openapi` builds an OpenAPI 3.1 document from collections (fields, types, required, relations, `expand`, list parameters), the auth endpoints and the recorded typed routes (JSON schemas by reflection over the Go types, `RequireAuth` as a bearer security scheme, redirects as 302). `GET /api/openapi.json`; `app.OpenAPI(bool)`; default on only with `ENV=development`. `app.Handle` and `HandleFunc` accept an optional trailing `orbit.Doc{Summary, Request, Responses}` (content type plus example value per request and per status); routes without it are omitted. No new dependency.
+  - Done when: tests cover the collection, auth and typed-route paths and schemas, a documented and an undocumented raw route, and the enabled and disabled defaults per `ENV`.
   - Check: `go test ./internal/openapi/... ./...`
 - [ ] feat: serve Swagger UI
   - Do: `GET /api/docs` returns one HTML page that loads Swagger UI from a CDN and points at `/api/openapi.json`; the same enable rules as the specification.
@@ -214,7 +218,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 ## docs: v0.3 documentation and release
 
 - [ ] docs: update the website and README for v0.3
-  - Do: new or updated pages: relations (expand, filters across relations), roles and permissions, typed records, OpenAPI and Swagger UI (including documenting custom routes), moving data between databases (update the Databases page that says there is no tool), CLI reference (`transfer`), roadmap page from docs/ROADMAP.md. Update README. Every code sample is checked against the real API or `examples/blog`.
+  - Do: new or updated pages: relations (expand, filters across relations), roles and permissions, typed records, OpenAPI and Swagger UI, typed routes and documenting raw routes with `Doc`, moving data between databases (update the Databases page that says there is no tool), CLI reference (`transfer`), roadmap page from docs/ROADMAP.md. Update README. Every code sample is checked against the real API or `examples/blog`.
   - Done when: the site builds and no page says data cannot be moved between databases.
   - Check: `npm --prefix website install && npm --prefix website run build`
 - [ ] chore: bump the version to 0.3.0

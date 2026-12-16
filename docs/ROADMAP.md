@@ -12,6 +12,7 @@ Versions after v0.2 (v0.1 and v0.2 are released; v0.3 is planned in docs/SPEC.md
 
 ## v0.4: realtime and extensions
 - Realtime subscriptions (SSE or WebSocket) that respect rules.
+- Webhook support, including `orbit.File` (multipart upload) and `orbit.Download` (file and stream responses) for typed routes, designed against real webhook and upload cases (deferred from v0.3).
 - Compile-time plugins (`import _ "github.com/.../orbit/plugins/..."`), first plugin file storage with local disk and S3.
 - Docs update.
 
