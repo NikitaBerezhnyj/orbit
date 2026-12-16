@@ -1,12 +1,8 @@
+# Orbit
+
 <p align="center">
   <img src="./assets/icon/icon.png" alt="Orbit logo" width="200"/>
 </p>
-
-# Orbit
-
-Self-hosted backend platform for Go. Launch your backend. Stay in orbit.
-
-## Overview
 
 Orbit is a library plus a CLI for building a backend as one Go program. You declare collections, rules and hooks in Go; Orbit provides the HTTP API, storage, auth, migrations and a dev mode. Your project compiles into a single binary that you fully control: one process, no cloud provider, no admin UI, no hidden settings.
 
@@ -69,14 +65,14 @@ npm --prefix website run dev
 
 Project layout:
 
-| Path | What it holds |
-| --- | --- |
-| `/` | the public API, package `orbit` |
-| `cmd/orbit/` | the CLI |
-| `internal/` | store and dialects, schema and migrations, auth, mail, rate limiting, REST API, dev mode |
-| `examples/blog/` | a complete example project, also used by the tests |
-| `website/` | the documentation site |
-| `docs/` | spec, plan, roadmap, glossary and architecture decisions |
+| Path             | What it holds                                                                            |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| `/`              | the public API, package `orbit`                                                          |
+| `cmd/orbit/`     | the CLI                                                                                  |
+| `internal/`      | store and dialects, schema and migrations, auth, mail, rate limiting, REST API, dev mode |
+| `examples/blog/` | a complete example project, also used by the tests                                       |
+| `website/`       | the documentation site                                                                   |
+| `docs/`          | spec, plan, roadmap, glossary and architecture decisions                                 |
 
 Start with [docs/SPEC.md](docs/SPEC.md), [docs/GLOSSARY.md](docs/GLOSSARY.md) and [docs/adr/](docs/adr/). Planned work is in [docs/ROADMAP.md](docs/ROADMAP.md). The version is in [`VERSION`](VERSION): changing it on `main` publishes a release.
 
