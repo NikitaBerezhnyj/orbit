@@ -292,3 +292,74 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: set `VERSION` to `0.4.0`. Make sure docs/ROADMAP.md no longer lists v0.4 and the SPEC "Current state" says v0.4 is released.
   - Done when: `VERSION` is `0.4.0`.
   - Check: `go build ./... && go vet ./...`
+
+## feat: passwordless users and auth API for plugins
+
+- [ ] feat: allow users without a password
+  - Do: a user may exist without a usable password (created by a plugin). Login for such a user fails with the same generic error and the same work as a wrong password; `forgot-password` and `reset-password` work for them and set the first password; `users.password` is no longer required at the storage level, while `POST /api/auth/register` still requires one.
+  - Done when: tests cover login of a passwordless user (generic error, no timing branch on existence), setting a password through reset, register still requiring a password, on both databases.
+  - Check: `go test ./...`
+- [ ] feat: expose users and sessions to plugins
+  - Do: `app.Auth()` with `FindUser(ctx, field, value)`, `CreateUser(ctx, fields)` (default role, never a client-chosen role), `MarkVerified(ctx, id)` and `IssueSession(ctx, userID)` returning the same access and refresh tokens as login, with the same rotation and revocation rules. It is the only way plugins touch users; no internal types leak.
+  - Done when: tests cover each method, a session issued through it refreshing and being revoked on reuse like a normal login, and an undeclared role failing.
+  - Check: `go test ./...`
+
+## feat: oauth plugin
+
+- [ ] feat: add the OAuth plugin core and the generic OAuth 2.0 provider
+  - Do: `plugins/oauth` with `oauth.New(oauth.Config{RedirectURLs, Providers})` as an `orbit.Plugin`, and `oauth.Custom(Name, ClientID, ClientSecret, AuthURL, TokenURL, UserInfoURL, Scopes, Map)` per docs/SPEC.md (OAuth). `GET /api/auth/oauth/{provider}?redirect=<url>&challenge=<S256 challenge>` accepts only a `redirect` that equals an entry of `RedirectURLs` (400 otherwise, never an open redirect) and a challenge; it stores a hashed single-use state (10 minutes, in the database so several instances work) with the provider PKCE verifier and nonce, sets an `HttpOnly`, `Secure` (not on plain-HTTP localhost), `SameSite=Lax` binding cookie and answers 302 to the provider with `state`, `code_challenge` (S256) and `redirect_uri`. `GET /api/auth/oauth/{provider}/callback` rejects a missing, reused, expired or cookie-mismatched state, exchanges the code with the PKCE verifier and the client secret, reads the profile from `UserInfoURL`, and redirects to the stored `redirect` with `?error=<code>` on any provider error. Secrets and tokens are never logged or put in a URL.
+  - Done when: tests with a fake provider cover the full redirect, a tampered or reused or expired state, a cookie from another browser, an unlisted redirect, a provider error, and that the PKCE verifier reaches the token endpoint.
+  - Check: `go test ./plugins/...`
+- [ ] feat: link OAuth identities to users and hand sessions over with a one-time code
+  - Do: table `_orbit_oauth_identities` (provider, subject, user id, email, profile JSON, timestamps; unique on provider and subject). After the callback: a known identity logs its user in; else an email the provider marks verified that matches an existing user links to it; else a new user is created through `app.Auth()` (`verified` from the provider, `Map(profile)` fills custom user fields such as name and avatar); a provider email that is not verified never links (`?error=email_taken` when the email exists, otherwise a user is created unverified); no email at all is `?error=email_required`. The callback then redirects to `redirect?code=<one-time code>`: 32 random bytes stored hashed, valid 60 seconds, single use, bound to the client's challenge. `POST /api/auth/oauth/exchange {code, verifier}` checks `SHA256(verifier)` against the challenge in constant time and returns the login response (user, access and refresh token) plus `oauth: {provider, isNew, profile}`; every failure is the same 400.
+  - Done when: tests cover a new user, a returning user, linking by verified email, an unverified email not linking, a missing email, a reused or expired or wrong-verifier code, the session refreshing like a password login, and the user staying logged in across a refresh, on both databases.
+  - Check: `go test ./...`
+- [ ] feat: add the OnLogin hook and rate limits for OAuth
+  - Do: `Config.OnLogin(ctx, user, profile, tokens)` called after a successful exchange with the provider's access token (and refresh token when issued) so custom code can call the provider API; an error from it fails the login. The start, callback and exchange endpoints use the existing auth rate limiter.
+  - Done when: tests cover the hook receiving the profile and provider tokens, an error from the hook rejecting the login, and the limiter answering 429.
+  - Check: `go test ./...`
+- [ ] feat: verify OpenID Connect ID tokens
+  - Do: a provider with `Issuer` instead of `UserInfoURL` reads the profile from the ID token: signature checked against the provider's JWKS (fetched from discovery, cached, refreshed once on an unknown `kid`), only RS256 and ES256 accepted (never `none` or HS*), `iss`, `aud`, `exp` and the `nonce` of the state checked, `email_verified` honoured. Write it with `golang-jwt/jwt/v5` and `net/http`, no new dependency.
+  - Done when: tests cover a valid token, a wrong signature, wrong issuer, audience, expiry and nonce, `alg: none`, an unknown `kid` refreshing the keys once, and a key rotation.
+  - Check: `go test ./plugins/...`
+
+## feat: oauth providers
+
+- [ ] feat: add the Google, Microsoft, GitLab and Discord providers
+  - Do: `oauth.Google`, `oauth.Microsoft`, `oauth.GitLab`, `oauth.Discord` taking `Config{ClientID, ClientSecret}` (Microsoft also an optional tenant, default `common`; GitLab an optional base URL for self-hosted) with the right URLs, scopes and profile mapping (`id`, `email`, `email_verified`, `name`, `avatar`). Discord's email counts only when `verified` is true.
+  - Done when: tests with fake endpoints cover the mapping and the verified flag of each, and Microsoft's tenant and GitLab's base URL.
+  - Check: `go test ./plugins/...`
+- [ ] feat: add the GitHub provider
+  - Do: `oauth.GitHub` reading `/user` and, because the email can be private, `/user/emails`: only the primary verified address is used, none is `?error=email_required`. Document the GitHub App versus OAuth App difference in docs/PROGRESS.md if it matters.
+  - Done when: tests cover a public email, a private email taken from `/user/emails`, an unverified primary email, and no verified email.
+  - Check: `go test ./plugins/...`
+- [ ] feat: add Sign in with Apple
+  - Do: `oauth.Apple(Config{ClientID, TeamID, KeyID, PrivateKey})`: the client secret is an ES256 JWT built from the private key and refreshed before it expires (at most 6 months), the profile comes from the ID token (OIDC task), the callback also accepts `POST` with `response_mode=form_post` and the binding cookie uses `SameSite=None; Secure` for that provider, the name sent only on the first login is read from the `user` form field and saved. Apple's private relay email is treated as a normal verified email.
+  - Done when: tests cover the generated client secret (header, claims, signature), a form_post callback, the first-login name, and a second login without a name.
+  - Check: `go test ./plugins/...`
+
+## feat: oauth account management
+
+- [ ] feat: list, link and unlink OAuth identities
+  - Do: `GET /api/auth/oauth/identities` (the user's providers, never tokens), linking another provider while logged in through the same start flow with an access token (`?link=1` flow, the identity must not belong to another user: `?error=identity_taken`), and `DELETE /api/auth/oauth/identities/{provider}`, refused with 409 when it is the user's last way to log in (no password and no other identity).
+  - Done when: tests cover list, linking, linking an identity owned by someone else, unlinking, and the 409 for the last login method, with a password set and without.
+  - Check: `go test ./...`
+- [ ] feat: describe OAuth in the OpenAPI specification
+  - Do: add the start, callback, exchange and identities endpoints (and the redirect and cookie behaviour) to the generated specification when the plugin is installed.
+  - Done when: tests cover the paths with and without the plugin.
+  - Check: `go test ./internal/openapi/... ./...`
+- [ ] feat: add OAuth login to examples/blog
+  - Do: enable one provider from environment variables in `examples/blog`, with a `.env.example` entry and a tiny HTML page that starts the flow, exchanges the code with a PKCE verifier and shows the logged-in user.
+  - Done when: the example builds, starts without OAuth variables set, and `go test ./examples/...` passes.
+  - Check: `go build ./... && go test ./examples/...`
+
+## docs: v0.5 documentation and release
+
+- [ ] docs: update the website and README for v0.5
+  - Do: an OAuth guide (how the flow works, why PKCE, state and the one-time code are used, redirect allowlist, linking rules, frontend example with `fetch`), a page per provider with where to create the app, the callback URL to register and the config (including Apple's key and GitHub's private emails), passwordless users, `app.Auth()`, `OnLogin`, configuration reference, OpenAPI additions, roadmap page from docs/ROADMAP.md. Update README. Every code sample is checked against the real API or `examples/blog`.
+  - Done when: the site builds and no page says social login is missing.
+  - Check: `npm --prefix website install && npm --prefix website run build`
+- [ ] chore: bump the version to 0.5.0
+  - Do: set `VERSION` to `0.5.0`. Remove v0.5 from docs/ROADMAP.md and make the SPEC "Current state" say v0.5 is released.
+  - Done when: `VERSION` is `0.5.0`.
+  - Check: `go build ./... && go vet ./...`

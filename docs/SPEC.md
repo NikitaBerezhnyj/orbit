@@ -7,6 +7,8 @@ Audience: solo developers, startups, pet projects, internal services. It is a pu
 
 "Finished" for this round (v0.1): the owner can build a real small app on Orbit in a few evenings: declare collections, get a working authenticated REST API with rules and hooks, change code and see it reload, deploy one binary or a Docker image, and read the documentation on a GitHub Pages site. Later versions are in docs/ROADMAP.md.
 
+Round v0.5 (OAuth login): social login as a plugin for Google, GitHub, Microsoft, GitLab, Discord and Apple, with a generic provider for any other, linked safely to Orbit users and sessions. Planned after v0.4.
+
 Round v0.4 (realtime and extensions): realtime subscriptions over SSE that respect rules, a plugin mechanism, file fields with local disk and S3 storage, and file upload and download in typed routes. The public API may still change freely; compatibility promises start at v1.0.
 
 Round v0.3 (developer experience): relation-aware queries (`expand` and filters across relations), role permissions, typed records, a generated OpenAPI specification with Swagger UI, and a tool that copies data between SQLite and PostgreSQL. The public API may still change freely; compatibility promises start at v1.0.
@@ -88,7 +90,19 @@ The exact signatures are decided while implementing; the shape (builder schema, 
 - **Deployment**: CI runs a MinIO service container for the S3 tests.
 - **Documentation and release**: website pages for all of the above, then `VERSION` becomes `0.4.0`.
 
-## Out of scope (v0.1 to v0.4)
+## Features (v0.5)
+
+Round v0.5 adds social login as a plugin, `plugins/oauth` (docs/adr/0010). A Project installs it with `app.Use(oauth.New(oauth.Config{...}))` and gives each provider only its credentials; Orbit supplies the endpoints, the flow and the session.
+
+- **Providers**: Google, GitHub, Microsoft, GitLab, Discord, Sign in with Apple, and `oauth.Custom` for any OAuth 2.0 provider with URLs (or `Issuer` for an OpenID Connect one). Configuration is plain Go values at the call site.
+- **Flow**: browser redirect with the authorization code grant. Toward the provider: PKCE (S256), a random single-use `state` stored hashed in the database, an `HttpOnly` binding cookie so a callback started in another browser is rejected, and a `nonce` for ID tokens. `redirect` must equal an entry of `Config.RedirectURLs`.
+- **Handing the session to the client**: the callback redirects to the Project's frontend with a one-time code (32 random bytes, hashed, 60 seconds, single use). The client started the flow with the S256 challenge of a verifier it keeps and exchanges the code with `POST /api/auth/oauth/exchange {code, verifier}`, so an intercepted code is useless. The response is the normal login response plus `oauth: {provider, isNew, profile}`. Tokens never appear in a URL. The session is the same access and rotating refresh token as a password login, so the user stays logged in the same way.
+- **Identities and linking**: `_orbit_oauth_identities` keeps the provider, the subject and the profile JSON. A known identity logs in; an email the provider marks as verified links to the existing user with that email; an unverified email never links. New users are created with the default role, `verified` set from the provider, and `Map(profile)` fills custom user fields (name, avatar). Users may exist without a password. `GET /api/auth/oauth/identities`, linking while logged in and `DELETE .../identities/{provider}` (409 for the last login method).
+- **For custom code**: `Config.OnLogin(ctx, user, profile, tokens)` receives the profile and the provider's tokens so the Project can call the provider API; Orbit does not store provider tokens.
+- **Plugin support in core**: users without a password, and `app.Auth()` (`FindUser`, `CreateUser`, `MarkVerified`, `IssueSession`), the only way plugins touch users.
+- Out of scope: SAML, enterprise SSO, storing provider tokens, using a provider to authorize API access beyond login, native mobile SDK flows (the redirect flow works with a system browser).
+
+## Out of scope (v0.1 to v0.5)
 Reverse relations, WebSocket (SSE only; a plugin if there is demand), outgoing webhooks, several files per field, orphan-file sweeping, realtime across several instances, admin UI, faster hot reload (v1.0), multi-tenancy, sandboxing untrusted code, distributed features, autoscaling. Where each goes is in docs/ROADMAP.md.
 
 ## Technical decisions
