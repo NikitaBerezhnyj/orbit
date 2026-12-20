@@ -240,7 +240,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `orbit.File()` with `.Required()`, `.MaxSize(n)` and `.Types(...)` as described in docs/SPEC.md (File fields). The column stores JSON metadata, create and PATCH accept `multipart/form-data` (the content type is detected from the bytes), the output shows `name`, `size`, `type` and `url`, never the key. Replacing a file and deleting a record remove the old file after the commit and only log failures. A file sent to a collection without a file field, a JSON body for a collection that requires a file, a file that is too large, of a wrong type or missing is 400. Migrations treat a file column like a text column. Add an avatar to `examples/blog`.
   - Done when: tests cover upload, replacement, deletion cleanup, each 400 case, a rollback leaving no stored file, and run on both databases.
   - Check: `go test ./internal/... ./examples/...`
-- [ ] feat: serve stored files
+- [x] feat: serve stored files
   - Do: `GET /api/files/{collection}/{id}/{field}` under the record's read rule (a hidden record or an empty field is 404), streamed from the storage with `Content-Type`, `X-Content-Type-Options: nosniff` and `Content-Disposition: attachment`; `?inline=1` shows the file inline only when its type is neither HTML nor SVG.
   - Done when: tests cover a visible and a hidden record, anonymous access, attachment and inline modes, the HTML and SVG exception and a missing file in the storage.
   - Check: `go test ./...`

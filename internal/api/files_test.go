@@ -236,3 +236,79 @@ func TestFileDeleteFailureIsOnlyLogged(t *testing.T) {
 		}
 	})
 }
+
+func (e *env) fetch(token, path string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("GET", path, nil)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	e.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestServeFiles(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		docs, err := schema.New("docs", schema.Fields{"title": schema.String(), "scan": schema.File(), "extra": schema.File()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := newEnvHooks(t, s, func(r *Rules) {
+			r.Set(Read, "docs", func(c *Ctx) store.Filter {
+				if c.User == nil {
+					return store.Eq("title", "public")
+				}
+				return store.All()
+			})
+		}, func(*Hooks) {}, docs)
+		now := "2026-01-01T00:00:00Z"
+		seed := func(id, title, name, typ, data string) {
+			meta := schema.FileMeta{Key: "docs/" + id + "/f", Name: name, Size: int64(len(data)), Type: typ}
+			e.files.m[meta.Key] = data
+			rec := store.Record{"id": id, "title": title, "scan": meta.Encode(), "created_at": now, "updated_at": now}
+			if err := s.Insert(context.Background(), "docs", rec); err != nil {
+				t.Fatal(err)
+			}
+		}
+		seed("pub", "public", "a b.png", "image/png", png)
+		seed("priv", "private", "p.png", "image/png", png)
+		seed("html", "public", "x.html", "text/html", "<script>1</script>")
+		seed("svg", "public", "x.svg", "image/svg+xml", "<svg/>")
+		seed("gone", "public", "g.png", "image/png", png)
+		delete(e.files.m, "docs/gone/f")
+		if err := s.Insert(context.Background(), "docs", store.Record{"id": "empty", "title": "public", "created_at": now, "updated_at": now}); err != nil {
+			t.Fatal(err)
+		}
+		token, _ := e.register("u@example.com")
+
+		rec := e.fetch("", "/api/files/docs/pub/scan")
+		h := rec.Header()
+		if rec.Code != 200 || rec.Body.String() != png || h.Get("Content-Type") != "image/png" ||
+			h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Content-Disposition") != `attachment; filename="a b.png"` {
+			t.Fatalf("anonymous visible: %d %v", rec.Code, h)
+		}
+		if rec := e.fetch("", "/api/files/docs/priv/scan"); rec.Code != 404 {
+			t.Fatalf("anonymous hidden: %d", rec.Code)
+		}
+		if rec := e.fetch(token, "/api/files/docs/priv/scan"); rec.Code != 200 || rec.Body.String() != png {
+			t.Fatalf("signed in hidden: %d", rec.Code)
+		}
+		if rec := e.fetch("", "/api/files/docs/pub/scan?inline=1"); !strings.HasPrefix(rec.Header().Get("Content-Disposition"), "inline") {
+			t.Fatalf("inline: %v", rec.Header())
+		}
+		for _, id := range []string{"html", "svg"} {
+			rec := e.fetch("", "/api/files/docs/"+id+"/scan?inline=1")
+			if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), "attachment") {
+				t.Fatalf("%s inline: %d %v", id, rec.Code, rec.Header())
+			}
+		}
+		for _, p := range []string{
+			"/api/files/docs/empty/scan", "/api/files/docs/gone/scan", "/api/files/docs/nope/scan",
+			"/api/files/docs/pub/extra", "/api/files/docs/pub/title", "/api/files/nope/pub/scan",
+		} {
+			if rec := e.fetch(token, p); rec.Code != 404 {
+				t.Errorf("%s: %d", p, rec.Code)
+			}
+		}
+	})
+}
