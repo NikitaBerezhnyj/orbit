@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io/fs"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -208,6 +211,66 @@ func TestBlogMyPostsRoute(t *testing.T) {
 		json.Unmarshal(rec.Body.Bytes(), &posts)
 		if len(posts) != 1 || posts[0].Title != "b1" {
 			t.Errorf("bob: %s", rec.Body)
+		}
+	})
+}
+
+func TestBlogAvatar(t *testing.T) {
+	storetest.EachURL(t, func(t *testing.T, dbURL string) {
+		dir := t.TempDir()
+		t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
+		t.Setenv("DB_URL", dbURL)
+		t.Setenv("STORAGE_PATH", dir)
+		app, err := orbit.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		Setup(app)
+		stop, err := app.Start(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stop()
+		c := client{t, app.Handler()}
+		alice, aliceID := c.register("alice@example.com")
+		bob, _ := c.register("bob@example.com")
+
+		patch := func(token, id, filename, data string) (int, map[string]any) {
+			var buf bytes.Buffer
+			mw := multipart.NewWriter(&buf)
+			w, _ := mw.CreateFormFile("avatar", filename)
+			w.Write([]byte(data))
+			mw.Close()
+			req := httptest.NewRequest("PATCH", "/api/collections/users/records/"+id, &buf)
+			req.Header.Set("Content-Type", mw.FormDataContentType())
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			app.Handler().ServeHTTP(rec, req)
+			var out map[string]any
+			json.Unmarshal(rec.Body.Bytes(), &out)
+			return rec.Code, out
+		}
+		png := "\x89PNG\r\n\x1a\n" + strings.Repeat("x", 20)
+		code, out := patch(alice, aliceID, "me.png", png)
+		avatar, _ := out["avatar"].(map[string]any)
+		if code != http.StatusOK || avatar["name"] != "me.png" || avatar["type"] != "image/png" {
+			t.Fatalf("upload: %d %v", code, out)
+		}
+		if code, _ := patch(alice, aliceID, "me.txt", "plain text"); code != http.StatusBadRequest {
+			t.Errorf("wrong type: %d", code)
+		}
+		if code, _ := patch(bob, aliceID, "me.png", png); code != http.StatusNotFound {
+			t.Errorf("other user's avatar: %d", code)
+		}
+		var n int
+		filepath.WalkDir(dir, func(_ string, d fs.DirEntry, _ error) error {
+			if !d.IsDir() {
+				n++
+			}
+			return nil
+		})
+		if n != 1 {
+			t.Errorf("stored files = %d, want 1", n)
 		}
 	})
 }

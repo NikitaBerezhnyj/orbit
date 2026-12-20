@@ -1,6 +1,7 @@
 // Package blog is a small example app: users with roles, and posts that
 // everyone can read but only their owner or an admin can change. Signed-in
-// users can read the users collection, so `?expand=owner_id` shows a post's author.
+// users can read the users collection, so `?expand=owner_id` shows a post's author,
+// and each user can upload their own avatar.
 package blog
 
 import "github.com/NikitaBerezhnyj/orbit"
@@ -22,6 +23,10 @@ type Post struct {
 func Setup(app *orbit.App) {
 	app.Roles(Admin, User)
 	app.DefaultRole(User)
+
+	app.UserFields(orbit.Fields{
+		"avatar": orbit.File().MaxSize(1 << 20).Types("image/png", "image/jpeg"),
+	})
 
 	app.Collection("posts", orbit.Fields{
 		"title":    orbit.String().Required(),
@@ -45,6 +50,12 @@ func Setup(app *orbit.App) {
 			return nil
 		}
 		return orbit.Allow()
+	})
+	app.Update("users", func(c *orbit.Ctx) orbit.Filter {
+		if c.User == nil {
+			return nil
+		}
+		return orbit.Eq("id", c.User.ID)
 	})
 	app.Create("posts", func(c *orbit.Ctx) bool { return c.User != nil })
 	app.Update("posts", ownerOrAdmin)

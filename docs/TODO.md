@@ -236,7 +236,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `orbit.Storage` (`Put(ctx, key, reader, contentType) error`, `Get(ctx, key) (io.ReadCloser, error)`, `Delete(ctx, key) error`, with a sentinel for a missing key), local disk implementation under `STORAGE_PATH` (default `./orbit-files`; keys are validated and can never leave the directory), `App.Storage(s)` to replace it, `Ctx.Storage` for custom code and hooks. Add `STORAGE_PATH` to `.env.example` and the scaffold templates, a volume for it in the scaffolded `docker-compose.yaml`, and the directory to the scaffolded `.gitignore`.
   - Done when: tests cover put, get, delete, a missing key, a path-traversal attempt in a key and replacing the storage.
   - Check: `go test ./...`
-- [ ] feat: add the file field
+- [x] feat: add the file field
   - Do: `orbit.File()` with `.Required()`, `.MaxSize(n)` and `.Types(...)` as described in docs/SPEC.md (File fields). The column stores JSON metadata, create and PATCH accept `multipart/form-data` (the content type is detected from the bytes), the output shows `name`, `size`, `type` and `url`, never the key. Replacing a file and deleting a record remove the old file after the commit and only log failures. A file sent to a collection without a file field, a JSON body for a collection that requires a file, a file that is too large, of a wrong type or missing is 400. Migrations treat a file column like a text column. Add an avatar to `examples/blog`.
   - Done when: tests cover upload, replacement, deletion cleanup, each 400 case, a rollback leaving no stored file, and run on both databases.
   - Check: `go test ./internal/... ./examples/...`
