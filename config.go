@@ -8,16 +8,20 @@ import (
 	"github.com/joho/godotenv"
 )
 
-const minSecretLen = 32
+const (
+	minSecretLen       = 32
+	defaultStoragePath = "./orbit-files"
+)
 
 type config struct {
-	Port       string
-	DBURL      string
-	JWTSecret  string
-	Env        string
-	AppURL     string
-	TrustProxy bool
-	SMTP       mail.Config
+	Port        string
+	DBURL       string
+	JWTSecret   string
+	Env         string
+	AppURL      string
+	TrustProxy  bool
+	StoragePath string
+	SMTP        mail.Config
 }
 
 func loadConfig() (config, error) {
@@ -25,10 +29,11 @@ func loadConfig() (config, error) {
 		return config{}, err
 	}
 	cfg := config{
-		Port:      getenv("PORT", "8080"),
-		DBURL:     getenv("DB_URL", "sqlite:./orbit.db"),
-		JWTSecret: os.Getenv("JWT_SECRET"),
-		Env:       getenv("ENV", "development"),
+		Port:        getenv("PORT", "8080"),
+		DBURL:       getenv("DB_URL", "sqlite:./orbit.db"),
+		JWTSecret:   os.Getenv("JWT_SECRET"),
+		Env:         getenv("ENV", "development"),
+		StoragePath: getenv("STORAGE_PATH", defaultStoragePath),
 		SMTP: mail.Config{
 			Host: os.Getenv("SMTP_HOST"),
 			Port: os.Getenv("SMTP_PORT"),

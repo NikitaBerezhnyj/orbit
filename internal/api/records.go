@@ -2,17 +2,18 @@ package api
 
 import (
 	"context"
-	"maps"
-	"reflect"
 	"encoding/json"
 	"errors"
 	"log"
+	"maps"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
+	"github.com/NikitaBerezhnyj/orbit/internal/storage"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
 
@@ -27,6 +28,7 @@ type Records struct {
 	store       *store.Store
 	rules       *Rules
 	hooks       *Hooks
+	Storage     storage.Storage
 	collections map[string]*schema.Collection
 }
 
@@ -283,7 +285,7 @@ func (rc *Records) target(w http.ResponseWriter, r *http.Request) (*schema.Colle
 		writeError(w, http.StatusNotFound, "not found")
 		return nil, nil, false
 	}
-	return col, &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: rc.store}, true
+	return col, &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: rc.store, Storage: rc.Storage}, true
 }
 
 func denied(w http.ResponseWriter, c *Ctx) {

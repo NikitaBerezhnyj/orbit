@@ -232,7 +232,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `orbit.Plugin` (`Install(*App) error`) and `App.Use(p)` per docs/adr/0009; plugins are installed in order at startup before the schema is synced, an error stops startup and names the plugin; installing the same plugin twice is a startup error.
   - Done when: tests cover installation order, a plugin registering a collection, a hook and a route, an error stopping startup, and a duplicate.
   - Check: `go test ./...`
-- [ ] feat: add the Storage interface with local disk
+- [x] feat: add the Storage interface with local disk
   - Do: `orbit.Storage` (`Put(ctx, key, reader, contentType) error`, `Get(ctx, key) (io.ReadCloser, error)`, `Delete(ctx, key) error`, with a sentinel for a missing key), local disk implementation under `STORAGE_PATH` (default `./orbit-files`; keys are validated and can never leave the directory), `App.Storage(s)` to replace it, `Ctx.Storage` for custom code and hooks. Add `STORAGE_PATH` to `.env.example` and the scaffold templates, a volume for it in the scaffolded `docker-compose.yaml`, and the directory to the scaffolded `.gitignore`.
   - Done when: tests cover put, get, delete, a missing key, a path-traversal attempt in a key and replacing the storage.
   - Check: `go test ./...`
