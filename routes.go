@@ -216,7 +216,11 @@ func routeSpec(pattern string, cfg routeConfig, fields []inField, in, out reflec
 	for _, f := range fields {
 		switch f.src {
 		case fromForm:
-			r.Request = &openapi.Body{ContentType: "multipart/form-data"}
+			if r.Request == nil {
+				r.Request = &openapi.Body{ContentType: "multipart/form-data", Form: []openapi.FormField{}}
+			}
+			ft := in.Field(f.index).Type
+			r.Request.Form = append(r.Request.Form, openapi.FormField{Name: f.name, Type: ft, File: ft == reflect.TypeFor[Upload]()})
 		case fromBody:
 			r.Request = &openapi.Body{ContentType: "application/json", Type: rawValueType(in.Field(f.index).Type)}
 		case fromJSON:
@@ -230,7 +234,7 @@ func routeSpec(pattern string, cfg routeConfig, fields []inField, in, out reflec
 	}
 	r.Responses = map[int]openapi.Body{http.StatusOK: {ContentType: "application/json", Type: out}, http.StatusFound: {}}
 	if download {
-		r.Responses[http.StatusOK] = openapi.Body{ContentType: "application/octet-stream"}
+		r.Responses[http.StatusOK] = openapi.Body{ContentType: "application/octet-stream", Binary: true}
 	}
 	errBody := openapi.Body{ContentType: "application/json", Type: reflect.TypeFor[map[string]string]()}
 	if r.Request != nil || len(r.Params) > 0 {

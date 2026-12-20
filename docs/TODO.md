@@ -262,7 +262,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `orbit.Upload` in `In` with `form:"name"` (multipart, `Name`, `Size`, `Type`, `Open()`, text parts via `form:`) and `orbit.Download{Name, ContentType, Reader}` as `Out` per docs/SPEC.md (Upload and Download). Startup errors for `Upload` without `form:` and for `json:` mixed with `form:`. Use both in `examples/blog` (for example a CSV export of posts).
   - Done when: tests cover a multipart request with text and file parts, the startup errors, a download with headers and a closing reader, and a download on a POST route.
   - Check: `go test ./...`
-- [ ] feat: describe files in the OpenAPI specification
+- [x] feat: describe files in the OpenAPI specification
   - Do: file fields as `binary` with the response shape, the files endpoint, `Upload` routes as `multipart/form-data`, `Download` routes as binary responses with their content type.
   - Done when: tests cover each of the four additions.
   - Check: `go test ./internal/openapi/... ./...`

@@ -121,3 +121,23 @@ func TestOpenAPIDefaultsFollowEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAPIDescribesUploadAndDownloadRoutes(t *testing.T) {
+	type up struct {
+		File  Upload `form:"file"`
+		Label string `form:"label"`
+	}
+	res := specApp(t, "development", func(app *App) {
+		Route(app, "POST /import", func(*Ctx, up) (struct{}, error) { return struct{}{}, nil })
+		Route(app, "GET /export", func(*Ctx, struct{}) (Download, error) { return Download{}, nil })
+	})
+	paths := res.paths(t)
+	form := paths["/import"]["post"].(map[string]any)["requestBody"].(map[string]any)["content"].(map[string]any)["multipart/form-data"].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)
+	if form["file"].(map[string]any)["format"] != "binary" || form["label"].(map[string]any)["type"] != "string" {
+		t.Errorf("upload form %v", form)
+	}
+	ok := paths["/export"]["get"].(map[string]any)["responses"].(map[string]any)["200"].(map[string]any)["content"].(map[string]any)["application/octet-stream"].(map[string]any)["schema"].(map[string]any)
+	if ok["format"] != "binary" {
+		t.Errorf("download %v", ok)
+	}
+}

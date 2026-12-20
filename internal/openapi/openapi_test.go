@@ -206,3 +206,70 @@ func TestDocumentedRouteUsesExample(t *testing.T) {
 		t.Error("204 has content")
 	}
 }
+
+func fileCollections(t *testing.T) []*schema.Collection {
+	t.Helper()
+	c, err := schema.New("docs", schema.Fields{"title": schema.String(), "scan": schema.File().Required()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []*schema.Collection{c}
+}
+
+func TestFileFieldShapeAndMultipartBodies(t *testing.T) {
+	doc := build(t, Input{Collections: fileCollections(t)})
+	rec := at(t, doc, "components", "schemas", "docs", "properties", "scan", "properties").(object)
+	if at(t, rec, "url", "type") != "string" || at(t, rec, "size", "type") != "integer" || rec["name"] == nil || rec["type"] == nil {
+		t.Errorf("response shape %v", rec)
+	}
+	if at(t, doc, "components", "schemas", "docs", "required").([]any)[3] != "scan" {
+		t.Error("required file missing from record")
+	}
+	if at(t, doc, "components", "schemas", "docs_create", "properties").(object)["scan"] != nil {
+		t.Error("JSON body offers a file")
+	}
+	for _, name := range []string{"docs_create_form", "docs_update_form"} {
+		if at(t, doc, "components", "schemas", name, "properties", "scan", "format") != "binary" ||
+			at(t, doc, "components", "schemas", name, "properties", "title", "type") != "string" {
+			t.Errorf("%s properties", name)
+		}
+	}
+	if !reflect.DeepEqual(at(t, doc, "components", "schemas", "docs_create_form", "required"), []any{"scan"}) {
+		t.Error("create form does not require the file")
+	}
+	post := at(t, doc, "paths", "/api/collections/docs/records", "post", "requestBody", "content").(object)
+	patch := at(t, doc, "paths", "/api/collections/docs/records/{id}", "patch", "requestBody", "content").(object)
+	if at(t, post, "multipart/form-data", "schema", "$ref") != "#/components/schemas/docs_create_form" ||
+		at(t, patch, "multipart/form-data", "schema", "$ref") != "#/components/schemas/docs_update_form" || post["application/json"] == nil {
+		t.Errorf("bodies %v %v", post, patch)
+	}
+}
+
+func TestFilesEndpointOnlyWithFileFields(t *testing.T) {
+	doc := build(t, Input{Collections: fileCollections(t)})
+	op := at(t, doc, "paths", "/api/files/{collection}/{id}/{field}", "get").(object)
+	if at(t, op, "responses", "200", "content", "application/octet-stream", "schema", "format") != "binary" || op["responses"].(object)["404"] == nil || len(op["parameters"].([]any)) != 4 {
+		t.Errorf("files endpoint %v", op)
+	}
+	plain := build(t, Input{Collections: collections(t)})
+	if at(t, plain, "paths").(object)["/api/files/{collection}/{id}/{field}"] != nil {
+		t.Error("files endpoint without file fields")
+	}
+}
+
+func TestUploadRouteIsMultipart(t *testing.T) {
+	doc := build(t, Input{Routes: []Route{{Method: "POST", Path: "/import", Request: &Body{ContentType: "multipart/form-data", Form: []FormField{
+		{Name: "file", File: true}, {Name: "count", Type: reflect.TypeFor[int]()}}}}}})
+	props := at(t, doc, "paths", "/import", "post", "requestBody", "content", "multipart/form-data", "schema", "properties")
+	if at(t, props, "file", "format") != "binary" || at(t, props, "count", "type") != "integer" {
+		t.Errorf("multipart properties %v", props)
+	}
+}
+
+func TestDownloadRouteIsBinary(t *testing.T) {
+	doc := build(t, Input{Routes: []Route{{Method: "GET", Path: "/export", Responses: map[int]Body{
+		200: {ContentType: "application/octet-stream", Binary: true}}}}})
+	if at(t, doc, "paths", "/export", "get", "responses", "200", "content", "application/octet-stream", "schema", "format") != "binary" {
+		t.Error("download is not binary")
+	}
+}
