@@ -269,7 +269,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: realtime
 
-- [ ] feat: add realtime subscriptions over SSE
+- [x] feat: add realtime subscriptions over SSE
   - Do: `internal/realtime` hub and `GET /api/realtime?collections=...` per docs/adr/0008: unknown collections are 400, events `create`, `update`, `delete` emitted after the commit from the CRUD API and `orbit.Typed`, per-subscriber visibility check by one `WHERE id = ? AND <rule filter>` query, a delete decided before the delete inside the transaction and sent with the id only, a keep-alive comment every 25 seconds, slow subscribers dropped instead of blocking writers, subscribers removed when the client disconnects, anonymous subscribers when the rule allows them. The stream closes when the session ends or the access token expires.
   - Done when: tests cover each event type, a rule hiding a record from one of two subscribers, a delete event with only the id, a rolled-back write sending nothing, an anonymous subscriber, a closed session ending the stream, a slow subscriber, on both databases.
   - Check: `go test ./...`
