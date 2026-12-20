@@ -129,10 +129,11 @@ func (rc *Records) create(w http.ResponseWriter, r *http.Request) {
 		denied(w, c)
 		return
 	}
-	in, ok := readBody(w, r)
+	in, ups, done, ok := rc.readInput(w, r, col)
 	if !ok {
 		return
 	}
+	defer done()
 	if err := rejectVerified(col.Name, in); err != nil {
 		writeInputError(w, err)
 		return
@@ -140,6 +141,11 @@ func (rc *Records) create(w http.ResponseWriter, r *http.Request) {
 	rec, err := col.ForCreate(in)
 	if err != nil {
 		writeInputError(w, err)
+		return
+	}
+	keys, err := rc.putFiles(r.Context(), col.Name, rec.String("id"), rec, ups)
+	if err != nil {
+		serverError(w, err)
 		return
 	}
 	err = rc.store.Tx(r.Context(), func(tx *store.Tx) error {
@@ -150,6 +156,7 @@ func (rc *Records) create(w http.ResponseWriter, r *http.Request) {
 		return tx.Insert(r.Context(), col.Name, rec)
 	})
 	if err != nil {
+		rc.deleteFiles(keys...)
 		rc.writeWriteError(w, err)
 		return
 	}
@@ -168,10 +175,11 @@ func (rc *Records) update(w http.ResponseWriter, r *http.Request) {
 		denied(w, c)
 		return
 	}
-	in, ok := readBody(w, r)
+	in, ups, done, ok := rc.readInput(w, r, col)
 	if !ok {
 		return
 	}
+	defer done()
 	if err := rejectVerified(col.Name, in); err != nil {
 		writeInputError(w, err)
 		return
@@ -181,12 +189,19 @@ func (rc *Records) update(w http.ResponseWriter, r *http.Request) {
 		writeInputError(w, err)
 		return
 	}
+	keys, err := rc.putFiles(r.Context(), col.Name, id, rec, ups)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	var existing, merged store.Record
 	err = rc.store.Tx(r.Context(), func(tx *store.Tx) error {
-		existing, err := selectOne(r.Context(), tx.Store, col.Name, filter)
+		var err error
+		existing, err = selectOne(r.Context(), tx.Store, col.Name, filter)
 		if err != nil {
 			return err
 		}
-		merged := maps.Clone(existing)
+		merged = maps.Clone(existing)
 		maps.Copy(merged, rec)
 		if err := rc.hooks.run(BeforeUpdate, col.Name, c.inTx(tx), &merged); err != nil {
 			return hookError{err}
@@ -201,9 +216,11 @@ func (rc *Records) update(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
+		rc.deleteFiles(keys...)
 		rc.writeWriteError(w, err)
 		return
 	}
+	rc.deleteFiles(replacedKeys(col, existing, merged)...)
 	row, err := selectOne(r.Context(), rc.store, col.Name, store.Eq("id", id))
 	if err != nil {
 		serverError(w, err)
@@ -243,6 +260,7 @@ func (rc *Records) remove(w http.ResponseWriter, r *http.Request) {
 		rc.writeWriteError(w, err)
 		return
 	}
+	rc.deleteFiles(replacedKeys(col, row, nil)...)
 	rc.afterHooks(AfterDelete, col.Name, c, row)
 	w.WriteHeader(http.StatusNoContent)
 }

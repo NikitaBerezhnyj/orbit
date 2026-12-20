@@ -22,6 +22,7 @@ var (
 	Time     = schema.Time
 	Password = schema.Password
 	Relation = schema.Relation
+	File     = schema.File
 )
 
 type OnDelete = schema.OnDelete
