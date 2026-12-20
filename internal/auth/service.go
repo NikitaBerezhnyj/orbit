@@ -44,6 +44,7 @@ type Service struct {
 
 	now       func() time.Time
 	dummyHash string
+	tickets   ticketBox
 }
 
 // NewService returns a Service with default token lifetimes.
@@ -80,6 +81,7 @@ func (a *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/refresh", a.refresh)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/auth/me", a.me)
+	mux.HandleFunc("POST /api/realtime/ticket", a.issueTicket)
 	mux.HandleFunc("POST /api/auth/forgot-password", a.forgotPassword)
 	mux.HandleFunc("POST /api/auth/reset-password", a.resetPassword)
 	mux.HandleFunc("POST /api/auth/request-verification", a.requestVerification)
@@ -115,6 +117,14 @@ func (a *Service) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := r.Header.Get("Authorization")
 		if h == "" {
+			if raw := r.URL.Query().Get("ticket"); raw != "" && r.Method == http.MethodGet && r.URL.Path == "/api/realtime" {
+				ctx, ok := a.ticketContext(r.Context(), raw)
+				if !ok {
+					writeError(w, http.StatusUnauthorized, "unauthorized")
+					return
+				}
+				r = r.WithContext(ctx)
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
