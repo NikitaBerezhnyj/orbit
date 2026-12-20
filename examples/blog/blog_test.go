@@ -274,3 +274,49 @@ func TestBlogAvatar(t *testing.T) {
 		}
 	})
 }
+
+func TestBlogCSVExportAndImport(t *testing.T) {
+	storetest.EachURL(t, func(t *testing.T, dbURL string) {
+		t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
+		t.Setenv("DB_URL", dbURL)
+		app, err := orbit.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		Setup(app)
+		stop, err := app.Start(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stop()
+		c := client{t, app.Handler()}
+		alice, _ := c.register("alice@example.com")
+
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		fw, _ := mw.CreateFormFile("file", "posts.csv")
+		fw.Write([]byte("id,title,body\n,First,Hello\n,Second,World\n"))
+		mw.Close()
+		req := httptest.NewRequest("POST", "/api/posts/import", &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("Authorization", "Bearer "+alice)
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"created":2`) {
+			t.Fatalf("import: %d %s", rec.Code, rec.Body)
+		}
+
+		req = httptest.NewRequest("GET", "/api/posts/export", nil)
+		req.Header.Set("Authorization", "Bearer "+alice)
+		rec = httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, req)
+		lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "text/csv" || len(lines) != 3 ||
+			lines[0] != "id,title,body,owner_id" || !strings.Contains(lines[1], ",First,Hello,") {
+			t.Errorf("export: %d %v %q", rec.Code, rec.Header(), rec.Body)
+		}
+		if code, _ := c.do("", "GET", "/api/posts/export", nil); code != http.StatusUnauthorized {
+			t.Errorf("anonymous export: %d", code)
+		}
+	})
+}
