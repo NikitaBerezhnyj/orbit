@@ -47,6 +47,7 @@ func (rc *Records) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/collections/{name}/records/{id}", rc.get)
 	mux.HandleFunc("PATCH /api/collections/{name}/records/{id}", rc.update)
 	mux.HandleFunc("DELETE /api/collections/{name}/records/{id}", rc.remove)
+	mux.HandleFunc("GET /api/files/{collection}/{id}/{field}", rc.serveFile)
 }
 
 func (rc *Records) list(w http.ResponseWriter, r *http.Request) {
