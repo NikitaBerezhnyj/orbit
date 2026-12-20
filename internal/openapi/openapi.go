@@ -19,6 +19,15 @@ type Body struct {
 	Example     any
 	Type        reflect.Type
 	Tagged      bool
+	Form        []FormField
+	Binary      bool
+}
+
+// FormField is one part of a multipart/form-data body; File marks a binary part.
+type FormField struct {
+	Name string
+	Type reflect.Type
+	File bool
 }
 
 // Param is a path, query or header parameter of a route.
@@ -63,15 +72,22 @@ func Build(in Input) map[string]any {
 		item[strings.ToLower(method)] = op
 	}
 	for _, c := range in.Collections {
-		g.taken[c.Name], g.taken[c.Name+"_create"], g.taken[c.Name+"_update"] = true, true, true
+		for _, suffix := range []string{"", "_create", "_update", "_create_form", "_update_form"} {
+			g.taken[c.Name+suffix] = true
+		}
 	}
 	cols := map[string]*schema.Collection{}
 	for _, c := range in.Collections {
 		cols[c.Name] = c
 	}
+	hasFiles := false
 	for _, c := range in.Collections {
 		g.collection(c, cols)
 		collectionPaths(c, add)
+		hasFiles = hasFiles || slices.ContainsFunc(sortedFields(c), func(n string) bool { return c.Fields[n].Kind() == "file" })
+	}
+	if hasFiles {
+		filesPath(add)
 	}
 	authPaths(add)
 	for _, r := range in.Routes {
@@ -100,7 +116,8 @@ func ref(name string) object { return object{"$ref": "#/components/schemas/" + n
 
 func (g *types) collection(c *schema.Collection, cols map[string]*schema.Collection) {
 	out := object{"id": object{"type": "string"}, "created_at": object{"type": "string", "format": "date-time"}, "updated_at": object{"type": "string", "format": "date-time"}}
-	create, update := object{}, object{}
+	create, update, form := object{}, object{}, object{}
+	var files []string
 	required := []string{"id", "created_at", "updated_at"}
 	var createRequired, relations []string
 	for _, name := range sortedFields(c) {
@@ -110,7 +127,16 @@ func (g *types) collection(c *schema.Collection, cols map[string]*schema.Collect
 			s["description"] = "id of a record of " + target
 			relations = append(relations, name)
 		}
-		create[name], update[name] = s, s
+		if f.Kind() == "file" {
+			files = append(files, name)
+			out[name] = fileShape
+			form[name] = binary
+			if f.IsRequired() {
+				required = append(required, name)
+			}
+			continue
+		}
+		create[name], update[name], form[name] = s, s, s
 		if f.Kind() == "password" {
 			continue
 		}
@@ -119,8 +145,13 @@ func (g *types) collection(c *schema.Collection, cols map[string]*schema.Collect
 			required = append(required, name)
 		}
 	}
+	var formRequired []string
 	for _, name := range sortedFields(c) {
 		if c.Fields[name].IsRequired() {
+			formRequired = append(formRequired, name)
+			if c.Fields[name].Kind() == "file" {
+				continue
+			}
 			createRequired = append(createRequired, name)
 		}
 	}
@@ -141,6 +172,24 @@ func (g *types) collection(c *schema.Collection, cols map[string]*schema.Collect
 	}
 	g.components[c.Name+"_create"] = createSchema
 	g.components[c.Name+"_update"] = object{"type": "object", "properties": update}
+	if len(files) > 0 {
+		g.components[c.Name+"_create_form"] = formSchema(form, formRequired)
+		g.components[c.Name+"_update_form"] = formSchema(form, nil)
+	}
+}
+
+var (
+	binary    = object{"type": "string", "format": "binary"}
+	fileShape = object{"type": "object", "description": "download it from url", "required": []string{"name", "size", "type", "url"}, "properties": object{
+		"name": object{"type": "string"}, "size": object{"type": "integer"}, "type": object{"type": "string"}, "url": object{"type": "string"}}}
+)
+
+func formSchema(props object, required []string) object {
+	s := object{"type": "object", "properties": props}
+	if len(required) > 0 {
+		s["required"] = required
+	}
+	return s
 }
 
 func sortedFields(c *schema.Collection) []string {
@@ -213,13 +262,21 @@ func collectionPaths(c *schema.Collection, add func(path, method string, op obje
 	if len(relations) > 0 {
 		expand = append(expand, param("expand", "query", "relation fields to load, comma-separated: "+strings.Join(relations, ", "), object{"type": "string"}))
 	}
+	hasFiles := false
+	for _, name := range sortedFields(c) {
+		hasFiles = hasFiles || c.Fields[name].Kind() == "file"
+	}
 	op := func(summary string, params []any, request object, responses object) object {
 		o := object{"summary": summary, "tags": tags, "security": optionalAuth, "responses": responses}
 		if len(params) > 0 {
 			o["parameters"] = params
 		}
 		if request != nil {
-			o["requestBody"] = object{"required": true, "content": jsonContent(request)}
+			content := jsonContent(request)
+			if hasFiles {
+				content["multipart/form-data"] = object{"schema": ref(strings.TrimPrefix(request["$ref"].(string), "#/components/schemas/") + "_form")}
+			}
+			o["requestBody"] = object{"required": true, "content": content}
 		}
 		return o
 	}
@@ -245,6 +302,24 @@ func collectionPaths(c *schema.Collection, add func(path, method string, op obje
 		"204": object{"description": "deleted"},
 		"401": errorResponse("sign-in required"), "403": errorResponse("forbidden"), "404": errorResponse("not found"), "409": errorResponse("other records still reference this record"),
 	}))
+}
+
+func filesPath(add func(path, method string, op object)) {
+	add("/api/files/{collection}/{id}/{field}", "GET", object{
+		"summary":  "Download a file of a record, under the record's read rule",
+		"tags":     []string{"files"},
+		"security": []any{object{}, object{"bearer": []any{}}},
+		"parameters": []any{
+			param("collection", "path", "", object{"type": "string"}),
+			param("id", "path", "", object{"type": "string"}),
+			param("field", "path", "", object{"type": "string"}),
+			param("inline", "query", "1 shows the file in the browser unless it is HTML or SVG", object{"type": "string"}),
+		},
+		"responses": object{
+			"200": object{"description": "the file", "content": object{"application/octet-stream": object{"schema": binary}}},
+			"404": errorResponse("not found"),
+		},
+	})
 }
 
 func authPaths(add func(path, method string, op object)) {
@@ -323,6 +398,22 @@ func (g *types) content(b Body) object {
 		return nil
 	}
 	media := object{}
+	if b.Binary {
+		media["schema"] = binary
+		return object{b.ContentType: media}
+	}
+	if b.Form != nil {
+		props := object{}
+		for _, f := range b.Form {
+			if f.File {
+				props[f.Name] = binary
+			} else {
+				props[f.Name] = g.schema(f.Type, false)
+			}
+		}
+		media["schema"] = object{"type": "object", "properties": props}
+		return object{b.ContentType: media}
+	}
 	t := b.Type
 	if t == nil && b.Example != nil {
 		t = reflect.TypeOf(b.Example)

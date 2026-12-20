@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"reflect"
 	"slices"
@@ -27,7 +29,10 @@ var (
 	ErrUnauthorized = errors.New("orbit: unauthorized")
 )
 
-const maxRouteBody = 1 << 20
+const (
+	maxRouteBody  = 1 << 20
+	maxUploadBody = 32 << 20
+)
 
 type routeConfig struct {
 	summary string
@@ -72,7 +77,60 @@ const (
 	fromQuery
 	fromHeader
 	fromBody
+	fromForm
 )
+
+// Upload as a field of a Route's In, tagged `form:"name"`, is a file part of a multipart request.
+// Other fields tagged `form` are its text parts.
+type Upload struct {
+	Name string
+	Size int64
+	Type string
+
+	header *multipart.FileHeader
+}
+
+// Open opens the uploaded file; it fails when the request had no such part.
+func (u Upload) Open() (multipart.File, error) {
+	if u.header == nil {
+		return nil, errors.New("orbit: no file uploaded")
+	}
+	return u.header.Open()
+}
+
+// Download as the Out of a Route sends Reader as the response body, as an attachment named Name.
+// A Reader that is an io.Closer is closed after the response.
+type Download struct {
+	Name        string
+	ContentType string
+	Reader      io.Reader
+}
+
+func (d Download) write(w http.ResponseWriter) error {
+	if d.Reader == nil {
+		return errors.New("download has no reader")
+	}
+	if c, ok := d.Reader.(io.Closer); ok {
+		defer c.Close()
+	}
+	ct := d.ContentType
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	var params map[string]string
+	if d.Name != "" {
+		params = map[string]string{"filename": d.Name}
+	}
+	disposition := mime.FormatMediaType("attachment", params)
+	if disposition == "" {
+		disposition = "attachment"
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Content-Disposition", disposition)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	io.Copy(w, d.Reader)
+	return nil
+}
 
 type inField struct {
 	index int
@@ -96,6 +154,7 @@ func Route[In, Out any](a *App, pattern string, fn func(*Ctx, In) (Out, error), 
 	for _, f := range fields {
 		hasJSON = hasJSON || f.src == fromJSON
 	}
+	download := reflect.TypeFor[Out]() == reflect.TypeFor[Download]()
 	h := func(w http.ResponseWriter, r *http.Request) {
 		c := CtxFrom(r)
 		if cfg.auth && (c == nil || c.User == nil) {
@@ -107,9 +166,19 @@ func Route[In, Out any](a *App, pattern string, fn func(*Ctx, In) (Out, error), 
 			routeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		if r.MultipartForm != nil {
+			defer r.MultipartForm.RemoveAll()
+		}
 		out, err := fn(c, in)
 		if err != nil {
 			writeRouteError(w, r, err)
+			return
+		}
+		if download {
+			if err := any(out).(Download).write(w); err != nil {
+				log.Printf("orbit: route %q: %v", pattern, err)
+				routeError(w, http.StatusInternalServerError, "internal error")
+			}
 			return
 		}
 		body, err := json.Marshal(out)
@@ -125,7 +194,7 @@ func Route[In, Out any](a *App, pattern string, fn func(*Ctx, In) (Out, error), 
 		a.routeErrs = append(a.routeErrs, fmt.Errorf("orbit: route %q: %w", pattern, err))
 		return
 	}
-	a.routes = append(a.routes, routeSpec(pattern, cfg, fields, reflect.TypeFor[In](), reflect.TypeFor[Out]()))
+	a.routes = append(a.routes, routeSpec(pattern, cfg, fields, reflect.TypeFor[In](), reflect.TypeFor[Out](), download))
 }
 
 func rawValueType(t reflect.Type) reflect.Type {
@@ -141,11 +210,17 @@ func splitPattern(pattern string) (method, path string) {
 	return method, strings.TrimSpace(path)
 }
 
-func routeSpec(pattern string, cfg routeConfig, fields []inField, in, out reflect.Type) openapi.Route {
+func routeSpec(pattern string, cfg routeConfig, fields []inField, in, out reflect.Type, download bool) openapi.Route {
 	method, path := splitPattern(pattern)
 	r := openapi.Route{Method: method, Path: path, Summary: cfg.summary, Auth: cfg.auth}
-		for _, f := range fields {
+	for _, f := range fields {
 		switch f.src {
+		case fromForm:
+			if r.Request == nil {
+				r.Request = &openapi.Body{ContentType: "multipart/form-data", Form: []openapi.FormField{}}
+			}
+			ft := in.Field(f.index).Type
+			r.Request.Form = append(r.Request.Form, openapi.FormField{Name: f.name, Type: ft, File: ft == reflect.TypeFor[Upload]()})
 		case fromBody:
 			r.Request = &openapi.Body{ContentType: "application/json", Type: rawValueType(in.Field(f.index).Type)}
 		case fromJSON:
@@ -158,6 +233,9 @@ func routeSpec(pattern string, cfg routeConfig, fields []inField, in, out reflec
 		}
 	}
 	r.Responses = map[int]openapi.Body{http.StatusOK: {ContentType: "application/json", Type: out}, http.StatusFound: {}}
+	if download {
+		r.Responses[http.StatusOK] = openapi.Body{ContentType: "application/octet-stream", Binary: true}
+	}
 	errBody := openapi.Body{ContentType: "application/json", Type: reflect.TypeFor[map[string]string]()}
 	if r.Request != nil || len(r.Params) > 0 {
 		r.Responses[http.StatusBadRequest] = errBody
@@ -193,6 +271,21 @@ func inFields(t reflect.Type, pattern string) ([]inField, error) {
 			fields = append(fields, inField{index: i, src: fromBody})
 			continue
 		}
+		formName, _, _ := strings.Cut(sf.Tag.Get("form"), ",")
+		if sf.Type == reflect.TypeFor[Upload]() {
+			if formName == "" || formName == "-" {
+				return nil, fmt.Errorf("field %s: Upload needs a `form` tag", sf.Name)
+			}
+			fields = append(fields, inField{i, fromForm, formName})
+			continue
+		}
+		if formName != "" && formName != "-" {
+			if !scalarKind(sf.Type) {
+				return nil, fmt.Errorf("field %s: form tags need a string, number, bool or Upload", sf.Name)
+			}
+			fields = append(fields, inField{i, fromForm, formName})
+			continue
+		}
 		for _, s := range []struct {
 			tag string
 			src source
@@ -210,6 +303,14 @@ func inFields(t reflect.Type, pattern string) ([]inField, error) {
 			fields = append(fields, inField{i, s.src, name})
 			break
 		}
+	}
+	var hasForm, hasBody bool
+	for _, f := range fields {
+		hasForm = hasForm || f.src == fromForm
+		hasBody = hasBody || f.src == fromJSON || f.src == fromBody
+	}
+	if hasForm && hasBody {
+		return nil, fmt.Errorf("%s mixes `form` fields with a JSON body", t)
 	}
 	params := pathParams(pattern)
 	for _, p := range params {
@@ -256,6 +357,12 @@ func scalarKind(t reflect.Type) bool {
 }
 
 func fillIn(in reflect.Value, fields []inField, hasJSON bool, w http.ResponseWriter, r *http.Request) error {
+	if anyForm(fields) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxUploadBody)
+		if err := r.ParseMultipartForm(maxRouteBody); err != nil {
+			return errors.New("invalid multipart body")
+		}
+	}
 	var body []byte
 	needBody := hasJSON
 	for _, f := range fields {
@@ -283,6 +390,10 @@ func fillIn(in reflect.Value, fields []inField, hasJSON bool, w http.ResponseWri
 			if err := fv.Addr().Interface().(rawBody).setBody(body); err != nil {
 				return errors.New("invalid JSON body")
 			}
+		case fromForm:
+			if err := setForm(fv, f.name, r.MultipartForm); err != nil {
+				return err
+			}
 		case fromJSON:
 			if raw, ok := obj[f.name]; ok {
 				if err := json.Unmarshal(raw, fv.Addr().Interface()); err != nil {
@@ -305,6 +416,38 @@ func fillIn(in reflect.Value, fields []inField, hasJSON bool, w http.ResponseWri
 			if err := setScalar(fv, vals[0]); err != nil {
 				return fmt.Errorf("invalid value for %s", f.name)
 			}
+		}
+	}
+	return nil
+}
+
+func anyForm(fields []inField) bool {
+	for _, f := range fields {
+		if f.src == fromForm {
+			return true
+		}
+	}
+	return false
+}
+
+func setForm(fv reflect.Value, name string, form *multipart.Form) error {
+	if fv.Type() == reflect.TypeFor[Upload]() {
+		if hs := form.File[name]; len(hs) > 0 {
+			h := hs[0]
+			u := Upload{Name: h.Filename, Size: h.Size, header: h}
+			if f, err := h.Open(); err == nil {
+				buf := make([]byte, 512)
+				n, _ := io.ReadFull(f, buf)
+				f.Close()
+				u.Type = http.DetectContentType(buf[:n])
+			}
+			fv.Set(reflect.ValueOf(u))
+		}
+		return nil
+	}
+	if vals := form.Value[name]; len(vals) > 0 {
+		if err := setScalar(fv, vals[0]); err != nil {
+			return fmt.Errorf("invalid value for %s", name)
 		}
 	}
 	return nil

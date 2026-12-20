@@ -4,7 +4,12 @@
 // and each user can upload their own avatar.
 package blog
 
-import "github.com/NikitaBerezhnyj/orbit"
+import (
+	"encoding/csv"
+	"io"
+
+	"github.com/NikitaBerezhnyj/orbit"
+)
 
 const (
 	Admin = orbit.Role("admin")
@@ -73,4 +78,51 @@ func Setup(app *orbit.App) {
 	orbit.Route(app, "GET /api/my/posts", func(c *orbit.Ctx, in myPostsIn) ([]Post, error) {
 		return posts.List(c, orbit.Query{Filter: orbit.Eq("owner_id", c.User.ID), Limit: in.Limit})
 	}, orbit.Summary("Posts of the signed-in user"), orbit.RequireAuth())
+
+	orbit.Route(app, "GET /api/posts/export", func(c *orbit.Ctx, _ struct{}) (orbit.Download, error) {
+		list, err := posts.List(c, orbit.Query{Sort: []string{"title"}})
+		if err != nil {
+			return orbit.Download{}, err
+		}
+		pr, pw := io.Pipe()
+		go func() {
+			w := csv.NewWriter(pw)
+			w.Write([]string{"id", "title", "body", "owner_id"})
+			for _, p := range list {
+				w.Write([]string{p.ID, p.Title, p.Body, p.OwnerID})
+			}
+			w.Flush()
+			pw.CloseWithError(w.Error())
+		}()
+		return orbit.Download{Name: "posts.csv", ContentType: "text/csv", Reader: pr}, nil
+	}, orbit.Summary("All posts as CSV"), orbit.RequireAuth())
+
+	type importIn struct {
+		File orbit.Upload `form:"file"`
+	}
+	type importOut struct {
+		Created int `json:"created"`
+	}
+	orbit.Route(app, "POST /api/posts/import", func(c *orbit.Ctx, in importIn) (importOut, error) {
+		f, err := in.File.Open()
+		if err != nil {
+			return importOut{}, orbit.ValidationError{"file": "required"}
+		}
+		defer f.Close()
+		rows, err := csv.NewReader(f).ReadAll()
+		if err != nil || len(rows) == 0 {
+			return importOut{}, orbit.ValidationError{"file": "not a CSV file"}
+		}
+		n := 0
+		for _, row := range rows[1:] {
+			if len(row) < 3 {
+				continue
+			}
+			if err := posts.Create(c, &Post{Title: row[1], Body: row[2], OwnerID: c.User.ID}); err != nil {
+				return importOut{}, err
+			}
+			n++
+		}
+		return importOut{Created: n}, nil
+	}, orbit.Summary("Create posts from a CSV file (id,title,body columns)"), orbit.RequireAuth())
 }
