@@ -298,3 +298,36 @@ func TestRealtimeKeepAliveAndDisconnect(t *testing.T) {
 		}
 	})
 }
+
+func TestRealtimeTicketStreamKeepsUserRules(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		e := newEnv(t, s, ownerRules)
+		srv := e.server()
+		ta, a := e.register("a@example.com")
+		tb, b := e.register("b@example.com")
+		_, out := e.do(ta, "POST", "/api/realtime/ticket", "")
+		ticket, _ := out["ticket"].(string)
+		st := e.subscribe(srv, "", "collections=posts&ticket="+ticket)
+
+		e.post(tb, b, "theirs")
+		id := e.post(ta, a, "mine")
+		if ev := st.next(); ev.Record["id"] != id {
+			t.Fatalf("ticket stream got %+v, want only the owner's record", ev)
+		}
+	})
+}
+
+func TestRealtimeTicketEndsStreamOnLogout(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		e := newEnv(t, s, allowRead)
+		srv := e.server()
+		code, reg := e.do("", "POST", "/api/auth/register", `{"email":"a@example.com","password":"correct horse"}`)
+		if code != http.StatusCreated {
+			t.Fatalf("register %d", code)
+		}
+		_, out := e.do(reg["access_token"].(string), "POST", "/api/realtime/ticket", "")
+		st := e.subscribe(srv, "", "collections=posts&ticket="+out["ticket"].(string))
+		e.do("", "POST", "/api/auth/logout", fmt.Sprintf(`{"refresh_token":%q}`, reg["refresh_token"]))
+		st.waitClosed()
+	})
+}
