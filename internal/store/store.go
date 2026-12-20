@@ -20,6 +20,17 @@ type Store struct {
 	root    *sql.DB
 	dialect Dialect
 	paths   PathResolver
+	commits *[]func()
+}
+
+// AfterCommit runs fn once the surrounding transaction has committed, and never if it rolls back.
+// Outside a transaction fn runs at once.
+func (s *Store) AfterCommit(fn func()) {
+	if s.commits == nil {
+		fn()
+		return
+	}
+	*s.commits = append(*s.commits, fn)
 }
 
 // SetPaths enables dotted relation paths in filters. Call it before the store is used concurrently.
@@ -119,11 +130,18 @@ func (s *Store) Tx(ctx context.Context, fn func(*Tx) error) error {
 	if err != nil {
 		return err
 	}
-	if err := fn(&Tx{&Store{db: tx, root: s.root, dialect: s.dialect, paths: s.paths}}); err != nil {
+	var commits []func()
+	if err := fn(&Tx{&Store{db: tx, root: s.root, dialect: s.dialect, paths: s.paths, commits: &commits}}); err != nil {
 		tx.Rollback()
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for _, f := range commits {
+		f()
+	}
+	return nil
 }
 
 // SchemaTx is Tx for schema changes. SQLite rebuilds a table by dropping the
