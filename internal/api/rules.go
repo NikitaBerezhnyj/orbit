@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
+	"github.com/NikitaBerezhnyj/orbit/internal/storage"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
 
@@ -14,6 +15,7 @@ type Ctx struct {
 	User    *auth.User
 	Request *http.Request
 	DB      *store.Store
+	Storage storage.Storage
 }
 
 // Op is a collection operation that a rule guards.

@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -18,6 +19,7 @@ const (
 	kindTime
 	kindPassword
 	kindRelation
+	kindFile
 )
 
 // OnDelete is what happens to a record when the record its relation points to
@@ -41,6 +43,8 @@ type Field struct {
 	def      any
 	target   string
 	onDelete OnDelete
+	maxSize  int64
+	types    []string
 }
 
 func String() *Field   { return &Field{kind: kindString} }
@@ -50,12 +54,21 @@ func Bool() *Field     { return &Field{kind: kindBool} }
 func Time() *Field     { return &Field{kind: kindTime} }
 func Password() *Field { return &Field{kind: kindPassword} }
 
+// File is a field holding one uploaded file. Its column stores JSON metadata.
+func File() *Field { return &Field{kind: kindFile} }
+
 // Relation is a field holding the id of a record of the target collection,
 // backed by a foreign key.
 func Relation(target string) *Field { return &Field{kind: kindRelation, target: target} }
 
 func (f *Field) Required() *Field { f.required = true; return f }
 func (f *Field) Unique() *Field   { f.unique = true; return f }
+
+// MaxSize limits a file field to n bytes.
+func (f *Field) MaxSize(n int64) *Field { f.maxSize = n; return f }
+
+// Types limits a file field to the given content types, such as "image/png". The type is detected from the bytes.
+func (f *Field) Types(types ...string) *Field { f.types = types; return f }
 
 // OnDelete sets what happens when the referenced record is deleted. Restrict is
 // the default.
@@ -84,14 +97,14 @@ func (f *Field) columnType() store.ColumnType {
 	return store.Text
 }
 
-// Kind names the field type: string, int, float, bool, time, password or relation.
+// Kind names the field type: string, int, float, bool, time, password, relation or file.
 func (f *Field) Kind() string { return f.typeName() }
 
 // IsRequired reports whether the field was declared Required.
 func (f *Field) IsRequired() bool { return f.required }
 
 func (f *Field) typeName() string {
-	return [...]string{"string", "int", "float", "bool", "time", "password", "relation"}[f.kind]
+	return [...]string{"string", "int", "float", "bool", "time", "password", "relation", "file"}[f.kind]
 }
 
 // coerce converts a decoded JSON (or Go) value to the field's stored type.
@@ -125,6 +138,11 @@ func (f *Field) coerce(v any) (any, error) {
 		if b, ok := v.(bool); ok {
 			return b, nil
 		}
+	case kindFile:
+		if m, ok := v.(FileMeta); ok {
+			return m.Encode(), nil
+		}
+		return nil, errors.New("must be uploaded as multipart/form-data")
 	case kindTime:
 		switch t := v.(type) {
 		case time.Time:

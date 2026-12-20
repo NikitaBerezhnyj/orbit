@@ -72,6 +72,17 @@ func New(name string, fields Fields) (*Collection, error) {
 		case f.kind != kindRelation && f.onDelete != Restrict:
 			return nil, fmt.Errorf("schema: only a relation can have OnDelete, not %q of %q", n, name)
 		}
+		switch {
+		case f.kind != kindFile && (f.maxSize != 0 || f.types != nil):
+			return nil, fmt.Errorf("schema: only a file can have MaxSize or Types, not %q of %q", n, name)
+		case f.kind == kindFile && (f.unique || f.def != nil):
+			return nil, fmt.Errorf("schema: file field %q of %q cannot be unique or have a default", n, name)
+		case f.maxSize < 0:
+			return nil, fmt.Errorf("schema: MaxSize of %q in %q cannot be negative", n, name)
+		}
+		for i, t := range f.types {
+			f.types[i] = strings.ToLower(t)
+		}
 		if f.def != nil {
 			if f.kind == kindPassword {
 				return nil, fmt.Errorf("schema: password field %q of %q cannot have a default", n, name)
@@ -205,6 +216,12 @@ func (c *Collection) Public(rec store.Record) store.Record {
 		case f == nil:
 			out[k] = v
 		case f.kind == kindPassword:
+		case f.kind == kindFile:
+			if m, ok := ParseFile(v); ok {
+				out[k] = map[string]any{"name": m.Name, "size": m.Size, "type": m.Type, "url": "/api/files/" + c.Name + "/" + rec.String("id") + "/" + k}
+			} else {
+				out[k] = nil
+			}
 		case f.kind == kindBool:
 			if n, ok := v.(int64); ok {
 				v = n != 0
@@ -232,7 +249,7 @@ func (c *Collection) Sortable(name string) bool {
 		return true
 	}
 	f := c.Fields[name]
-	return f != nil && f.kind != kindPassword
+	return f != nil && f.kind != kindPassword && f.kind != kindFile
 }
 
 // ParseQuery converts a query string value to the stored type of the field name.
@@ -262,6 +279,15 @@ func (c *Collection) ParseQuery(name, s string) (any, error) {
 		return nil, fmt.Errorf("%s must be a valid %s", name, f.typeName())
 	}
 	return v, nil
+}
+
+// ParseForm converts a multipart form value to the type of the field name. Unknown names are left for the
+// validation of the record to report.
+func (c *Collection) ParseForm(name, s string) (any, error) {
+	if f := c.Fields[name]; f == nil || f.kind == kindPassword || f.kind == kindFile {
+		return s, nil
+	}
+	return c.ParseQuery(name, s)
 }
 
 // Order returns cols so that every collection comes after the collections its
@@ -325,7 +351,7 @@ func (c *Collection) CheckGoType(name string, t reflect.Type) error {
 		return fmt.Errorf("collection %q has no field %q", c.Name, name)
 	default:
 		switch f.kind {
-		case kindString, kindPassword, kindRelation:
+		case kindString, kindPassword, kindRelation, kindFile:
 			ok, want = t.Kind() == reflect.String, "string"
 		case kindInt:
 			ok, want = t.Kind() >= reflect.Int && t.Kind() <= reflect.Int64, "signed integer"

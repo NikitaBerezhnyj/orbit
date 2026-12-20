@@ -18,6 +18,7 @@ import (
 type env struct {
 	t       *testing.T
 	handler http.Handler
+	files   *memFiles
 }
 
 func newEnv(t *testing.T, s *store.Store, setup func(*Rules)) *env {
@@ -63,8 +64,11 @@ func newEnvHooks(t *testing.T, s *store.Store, setup func(*Rules), setupHooks fu
 	setupHooks(hooks)
 	mux := http.NewServeMux()
 	svc.Routes(mux)
-	NewRecords(s, rules, hooks, cols...).Routes(mux)
-	return &env{t: t, handler: svc.Middleware(mux)}
+	records := NewRecords(s, rules, hooks, cols...)
+	files := &memFiles{m: map[string]string{}}
+	records.Storage = files
+	records.Routes(mux)
+	return &env{t: t, handler: svc.Middleware(mux), files: files}
 }
 
 func (e *env) do(token, method, path, body string) (int, map[string]any) {

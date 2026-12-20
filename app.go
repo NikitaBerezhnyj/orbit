@@ -16,6 +16,7 @@ import (
 	"github.com/NikitaBerezhnyj/orbit/internal/openapi"
 	"github.com/NikitaBerezhnyj/orbit/internal/ratelimit"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
+	"github.com/NikitaBerezhnyj/orbit/internal/storage"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
 
@@ -35,10 +36,13 @@ type App struct {
 	openAPI     *bool
 	routeErrs   []error
 	store       *store.Store
+	storage     Storage
 	auth        *auth.Service
 	mailer      Mailer
 	rateN       int
 	rateEvery   time.Duration
+	plugins     []Plugin
+	pluginsDone bool
 }
 
 // New builds an App from .env and the environment.
@@ -54,7 +58,10 @@ func newApp(cfg config) (*App, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	a := &App{cfg: cfg, mux: http.NewServeMux(), rules: api.NewRules(), hooks: api.NewHooks(), rateN: 10, rateEvery: time.Minute}
+	if cfg.StoragePath == "" {
+		cfg.StoragePath = defaultStoragePath
+	}
+	a := &App{cfg: cfg, mux: http.NewServeMux(), rules: api.NewRules(), hooks: api.NewHooks(), rateN: 10, rateEvery: time.Minute, storage: storage.NewLocal(cfg.StoragePath)}
 	a.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"status":"ok"}`)
@@ -162,6 +169,9 @@ func (a *App) Run() error {
 // changes and prepares auth and the records API, so Handler serves a working
 // app without a listener. stop closes the database.
 func (a *App) Start(ctx context.Context) (stop func() error, err error) {
+	if err := a.installPlugins(); err != nil {
+		return nil, err
+	}
 	if err := errors.Join(append([]error{a.validateRules(), a.checkTyped()}, a.routeErrs...)...); err != nil {
 		return nil, err
 	}
@@ -262,7 +272,9 @@ func (a *App) startAuth(ctx context.Context) error {
 	svc.Routes(a.mux)
 	a.auth = svc
 	all := append([]*schema.Collection{users}, a.collections...)
-	api.NewRecords(a.store, a.rules, a.hooks, all...).Routes(a.mux)
+	records := api.NewRecords(a.store, a.rules, a.hooks, all...)
+	records.Storage = a.storage
+	records.Routes(a.mux)
 	a.serveOpenAPI(all)
 	return nil
 }

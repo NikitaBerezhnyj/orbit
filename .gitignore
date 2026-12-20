@@ -2,6 +2,7 @@
 .vscode
 *.db
 *.db-*
+orbit-files/
 .orbit/
 bin/
 dist/
