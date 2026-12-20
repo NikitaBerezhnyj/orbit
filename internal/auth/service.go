@@ -39,6 +39,8 @@ type Service struct {
 	// Mailer is nil when mail is disabled; the mail endpoints then answer 404.
 	Mailer orbitmail.Mailer
 	AppURL string
+	// OnSessionEnd is called with the id of a session after logout or revocation.
+	OnSessionEnd func(session string)
 
 	now       func() time.Time
 	dummyHash string
@@ -86,6 +88,20 @@ func (a *Service) Routes(mux *http.ServeMux) {
 
 type userKey struct{}
 
+type sessionKey struct{}
+
+// Session is the session an access token belongs to and the time the token expires.
+type Session struct {
+	ID      string
+	Expires time.Time
+}
+
+// SessionFromContext returns the session of an authenticated request; the zero Session for an anonymous one.
+func SessionFromContext(ctx context.Context) Session {
+	s, _ := ctx.Value(sessionKey{}).(Session)
+	return s
+}
+
 // FromContext returns the authenticated user of a request, or nil.
 func FromContext(ctx context.Context) *User {
 	u, _ := ctx.Value(userKey{}).(*User)
@@ -112,7 +128,8 @@ func (a *Service) Middleware(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
+		ctx := context.WithValue(r.Context(), userKey{}, u)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, sessionKey{}, a.sessionOf(token))))
 	})
 }
 
@@ -128,6 +145,13 @@ func (a *Service) userFromToken(ctx context.Context, token string) (*User, error
 		return nil, errUnauthorized
 	}
 	return a.loadUser(ctx, claims.Subject)
+}
+
+// sessionOf reads the claims of a token userFromToken already accepted.
+func (a *Service) sessionOf(token string) Session {
+	claims := jwt.RegisteredClaims{}
+	jwt.NewParser().ParseUnverified(token, &claims)
+	return Session{ID: claims.ID, Expires: claims.ExpiresAt.Time}
 }
 
 func (a *Service) loadUser(ctx context.Context, id string) (*User, error) {
@@ -331,6 +355,9 @@ func (a *Service) respond(w http.ResponseWriter, ctx context.Context, status int
 func (a *Service) revoke(ctx context.Context, session string) {
 	a.Store.Delete(ctx, "_orbit_refresh_tokens", store.Eq("session_id", session))
 	a.Store.Delete(ctx, "_orbit_sessions", store.Eq("id", session))
+	if a.OnSessionEnd != nil {
+		a.OnSessionEnd(session)
+	}
 }
 
 func normalizeEmail(s string) string {
