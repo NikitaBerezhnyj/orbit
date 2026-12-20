@@ -90,6 +90,7 @@ func Build(in Input) map[string]any {
 		filesPath(add)
 	}
 	authPaths(add)
+	realtimePaths(add)
 	for _, r := range in.Routes {
 		if r.Method == "" {
 			continue
@@ -318,6 +319,37 @@ func filesPath(add func(path, method string, op object)) {
 		"responses": object{
 			"200": object{"description": "the file", "content": object{"application/octet-stream": object{"schema": binary}}},
 			"404": errorResponse("not found"),
+		},
+	})
+}
+
+func realtimePaths(add func(path, method string, op object)) {
+	event := object{"type": "object", "required": []string{"collection", "record"}, "properties": object{
+		"collection": object{"type": "string"},
+		"record":     object{"type": "object", "description": "the record; a delete event carries only its id"}}}
+	add("/api/realtime", "GET", object{
+		"summary":     "Stream create, update and delete events as Server-Sent Events, under the read rules of the collections",
+		"description": "Each message is `event: create|update|delete` with the JSON event as data. Sign in with the bearer token or a ticket. The stream ends when the session ends or the access token expires.",
+		"tags":        []string{"realtime"},
+		"security":    []any{object{}, object{"bearer": []any{}}},
+		"parameters": []any{
+			param("collections", "query", "comma-separated collection names", object{"type": "string"}),
+			param("ticket", "query", "a ticket from POST /api/realtime/ticket, used instead of the Authorization header", object{"type": "string"}),
+		},
+		"responses": object{
+			"200": object{"description": "the event stream", "content": object{"text/event-stream": object{"schema": object{"type": "string"}, "itemSchema": event}}},
+			"400": errorResponse("unknown collection"), "401": errorResponse("invalid token or ticket"), "403": errorResponse("forbidden"),
+		},
+	})
+	add("/api/realtime/ticket", "POST", object{
+		"summary":     "Issue a one-use ticket for the realtime stream, for clients that cannot send headers",
+		"description": "The ticket is valid for 30 seconds and bound to the caller's session.",
+		"tags":        []string{"realtime"},
+		"security":    []any{object{"bearer": []any{}}},
+		"responses": object{
+			"200": response("the ticket", object{"type": "object", "required": []string{"ticket", "expires_in"}, "properties": object{
+				"ticket": object{"type": "string"}, "expires_in": object{"type": "integer", "description": "seconds"}}}),
+			"401": errorResponse("sign-in required"), "429": errorResponse("too many tickets"),
 		},
 	})
 }
