@@ -247,7 +247,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: s3 storage plugin
 
-- [ ] feat: add the S3 storage plugin
+- [x] feat: add the S3 storage plugin
   - Do: `plugins/s3` with `s3.New(s3.Config{Endpoint, Region, Bucket, AccessKey, SecretKey, PathStyle})` implementing `orbit.Storage` and `orbit.Plugin`. Sign requests with AWS Signature V4 written on top of `net/http` (`Put`, `Get`, `Delete`; hash the body, spooling it to a temporary file when it is not seekable, or use the unsigned payload marker only over HTTPS); path-style and virtual-hosted addressing; errors for a missing key map to the storage sentinel; no new dependency. Unit tests check the signature against the documented AWS example values.
   - Done when: signing tests pass against known vectors, tests against a fake S3 server cover the three operations, path-style, a missing key and a failed request.
   - Check: `go test ./plugins/...`
