@@ -277,7 +277,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `POST /api/realtime/ticket` (authenticated) returns a random ticket valid 30 seconds and usable once, bound to the user's session, kept in memory with expired entries dropped; `GET /api/realtime?ticket=...` accepts it in place of `Authorization`. The ticket never grants more than the user has.
   - Done when: tests cover a valid ticket, reuse, expiry (fake clock), a ticket after logout, an anonymous request for a ticket (401) and bounded memory.
   - Check: `go test ./...`
-- [ ] feat: describe realtime in the OpenAPI specification
+- [x] feat: describe realtime in the OpenAPI specification
   - Do: add the realtime stream and the ticket endpoint to the generated specification.
   - Done when: tests cover both paths in the document.
   - Check: `go test ./internal/openapi/... ./...`
