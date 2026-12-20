@@ -39,6 +39,8 @@ type App struct {
 	mailer      Mailer
 	rateN       int
 	rateEvery   time.Duration
+	plugins     []Plugin
+	pluginsDone bool
 }
 
 // New builds an App from .env and the environment.
@@ -162,6 +164,9 @@ func (a *App) Run() error {
 // changes and prepares auth and the records API, so Handler serves a working
 // app without a listener. stop closes the database.
 func (a *App) Start(ctx context.Context) (stop func() error, err error) {
+	if err := a.installPlugins(); err != nil {
+		return nil, err
+	}
 	if err := errors.Join(append([]error{a.validateRules(), a.checkTyped()}, a.routeErrs...)...); err != nil {
 		return nil, err
 	}

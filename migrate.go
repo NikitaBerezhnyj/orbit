@@ -28,6 +28,9 @@ func (a *App) migrate(args []string, in *os.File, out io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if err := a.installPlugins(); err != nil {
+		return err
+	}
 	if err := a.openStore(); err != nil {
 		return err
 	}

@@ -29,6 +29,9 @@ func (a *App) transfer(ctx context.Context, args []string, out io.Writer) error 
 	if sameDatabase(a.cfg.DBURL, *to) {
 		return errors.New("orbit: the target is the same database as the source")
 	}
+	if err := a.installPlugins(); err != nil {
+		return err
+	}
 	users, err := auth.Users(a.userFields)
 	if err != nil {
 		return err

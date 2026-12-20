@@ -228,7 +228,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: plugins and file storage
 
-- [ ] feat: add the plugin mechanism
+- [x] feat: add the plugin mechanism
   - Do: `orbit.Plugin` (`Install(*App) error`) and `App.Use(p)` per docs/adr/0009; plugins are installed in order at startup before the schema is synced, an error stops startup and names the plugin; installing the same plugin twice is a startup error.
   - Done when: tests cover installation order, a plugin registering a collection, a hook and a route, an error stopping startup, and a duplicate.
   - Check: `go test ./...`
