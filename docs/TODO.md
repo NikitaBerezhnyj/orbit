@@ -247,11 +247,11 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: s3 storage plugin
 
-- [ ] feat: add the S3 storage plugin
+- [x] feat: add the S3 storage plugin
   - Do: `plugins/s3` with `s3.New(s3.Config{Endpoint, Region, Bucket, AccessKey, SecretKey, PathStyle})` implementing `orbit.Storage` and `orbit.Plugin`. Sign requests with AWS Signature V4 written on top of `net/http` (`Put`, `Get`, `Delete`; hash the body, spooling it to a temporary file when it is not seekable, or use the unsigned payload marker only over HTTPS); path-style and virtual-hosted addressing; errors for a missing key map to the storage sentinel; no new dependency. Unit tests check the signature against the documented AWS example values.
   - Done when: signing tests pass against known vectors, tests against a fake S3 server cover the three operations, path-style, a missing key and a failed request.
   - Check: `go test ./plugins/...`
-- [ ] chore: test the S3 plugin against MinIO in CI
+- [x] chore: test the S3 plugin against MinIO in CI
   - Do: add a `minio/minio` service container to the `check` job of `.github/workflows/release.yml`, create a bucket, export `ORBIT_TEST_S3_ENDPOINT`, `ORBIT_TEST_S3_ACCESS_KEY` and `ORBIT_TEST_S3_SECRET_KEY`. The S3 integration test skips when they are unset and fails with `ORBIT_REQUIRE_S3=1`; document the local `docker run` in docs/PROGRESS.md. Run it locally against a MinIO container if Docker is available.
   - Done when: an integration test uploads, reads and deletes a file through a collection's file field on MinIO.
   - Check: `go test ./plugins/...`
