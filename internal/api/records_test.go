@@ -19,6 +19,8 @@ type env struct {
 	t       *testing.T
 	handler http.Handler
 	files   *memFiles
+	svc     *auth.Service
+	records *Records
 }
 
 func newEnv(t *testing.T, s *store.Store, setup func(*Rules)) *env {
@@ -68,7 +70,8 @@ func newEnvHooks(t *testing.T, s *store.Store, setup func(*Rules), setupHooks fu
 	files := &memFiles{m: map[string]string{}}
 	records.Storage = files
 	records.Routes(mux)
-	return &env{t: t, handler: svc.Middleware(mux), files: files}
+	svc.OnSessionEnd = records.Hub.CloseSession
+	return &env{t: t, handler: svc.Middleware(mux), files: files, svc: svc, records: records}
 }
 
 func (e *env) do(token, method, path, body string) (int, map[string]any) {

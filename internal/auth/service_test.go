@@ -39,13 +39,15 @@ func newEnv(t *testing.T, s *store.Store) *env {
 	svc.now = func() time.Time { return e.now }
 	mux := http.NewServeMux()
 	svc.Routes(mux)
-	mux.HandleFunc("GET /whoami", func(w http.ResponseWriter, r *http.Request) {
+	whoami := func(w http.ResponseWriter, r *http.Request) {
 		if u := FromContext(r.Context()); u != nil {
 			w.Write([]byte(u.Email + "|" + string(u.Role)))
 			return
 		}
 		w.Write([]byte("anonymous"))
-	})
+	}
+	mux.HandleFunc("GET /whoami", whoami)
+	mux.HandleFunc("GET /api/realtime", whoami)
 	e.srv = svc.Middleware(mux)
 	return e
 }

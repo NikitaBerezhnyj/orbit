@@ -273,3 +273,22 @@ func TestDownloadRouteIsBinary(t *testing.T) {
 		t.Error("download is not binary")
 	}
 }
+
+func TestRealtimePaths(t *testing.T) {
+	doc := build(t, Input{Title: "T", Collections: collections(t)})
+	stream := at(t, doc, "paths", "/api/realtime", "get").(object)
+	names := map[string]bool{}
+	for _, p := range stream["parameters"].([]any) {
+		names[p.(object)["name"].(string)] = true
+	}
+	if !names["collections"] || !names["ticket"] {
+		t.Errorf("stream parameters %v", names)
+	}
+	at(t, stream, "responses", "200", "content", "text/event-stream")
+	ticket := at(t, doc, "paths", "/api/realtime/ticket", "post").(object)
+	props := at(t, ticket, "responses", "200", "content", "application/json", "schema", "properties").(object)
+	if props["ticket"] == nil || props["expires_in"] == nil {
+		t.Errorf("ticket response %v", props)
+	}
+	at(t, ticket, "security")
+}

@@ -39,9 +39,12 @@ type Service struct {
 	// Mailer is nil when mail is disabled; the mail endpoints then answer 404.
 	Mailer orbitmail.Mailer
 	AppURL string
+	// OnSessionEnd is called with the id of a session after logout or revocation.
+	OnSessionEnd func(session string)
 
 	now       func() time.Time
 	dummyHash string
+	tickets   ticketBox
 }
 
 // NewService returns a Service with default token lifetimes.
@@ -78,6 +81,7 @@ func (a *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/refresh", a.refresh)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/auth/me", a.me)
+	mux.HandleFunc("POST /api/realtime/ticket", a.issueTicket)
 	mux.HandleFunc("POST /api/auth/forgot-password", a.forgotPassword)
 	mux.HandleFunc("POST /api/auth/reset-password", a.resetPassword)
 	mux.HandleFunc("POST /api/auth/request-verification", a.requestVerification)
@@ -85,6 +89,20 @@ func (a *Service) Routes(mux *http.ServeMux) {
 }
 
 type userKey struct{}
+
+type sessionKey struct{}
+
+// Session is the session an access token belongs to and the time the token expires.
+type Session struct {
+	ID      string
+	Expires time.Time
+}
+
+// SessionFromContext returns the session of an authenticated request; the zero Session for an anonymous one.
+func SessionFromContext(ctx context.Context) Session {
+	s, _ := ctx.Value(sessionKey{}).(Session)
+	return s
+}
 
 // FromContext returns the authenticated user of a request, or nil.
 func FromContext(ctx context.Context) *User {
@@ -99,6 +117,14 @@ func (a *Service) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := r.Header.Get("Authorization")
 		if h == "" {
+			if raw := r.URL.Query().Get("ticket"); raw != "" && r.Method == http.MethodGet && r.URL.Path == "/api/realtime" {
+				ctx, ok := a.ticketContext(r.Context(), raw)
+				if !ok {
+					writeError(w, http.StatusUnauthorized, "unauthorized")
+					return
+				}
+				r = r.WithContext(ctx)
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -112,7 +138,8 @@ func (a *Service) Middleware(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
+		ctx := context.WithValue(r.Context(), userKey{}, u)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, sessionKey{}, a.sessionOf(token))))
 	})
 }
 
@@ -128,6 +155,13 @@ func (a *Service) userFromToken(ctx context.Context, token string) (*User, error
 		return nil, errUnauthorized
 	}
 	return a.loadUser(ctx, claims.Subject)
+}
+
+// sessionOf reads the claims of a token userFromToken already accepted.
+func (a *Service) sessionOf(token string) Session {
+	claims := jwt.RegisteredClaims{}
+	jwt.NewParser().ParseUnverified(token, &claims)
+	return Session{ID: claims.ID, Expires: claims.ExpiresAt.Time}
 }
 
 func (a *Service) loadUser(ctx context.Context, id string) (*User, error) {
@@ -331,6 +365,9 @@ func (a *Service) respond(w http.ResponseWriter, ctx context.Context, status int
 func (a *Service) revoke(ctx context.Context, session string) {
 	a.Store.Delete(ctx, "_orbit_refresh_tokens", store.Eq("session_id", session))
 	a.Store.Delete(ctx, "_orbit_sessions", store.Eq("id", session))
+	if a.OnSessionEnd != nil {
+		a.OnSessionEnd(session)
+	}
 }
 
 func normalizeEmail(s string) string {

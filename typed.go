@@ -135,7 +135,9 @@ func (v *View[T]) Create(c *Ctx, r *T) error {
 	if err := c.DB.Insert(ctxContext(c), v.name, rec); err != nil {
 		return err
 	}
-	*r = *v.decode(v.col.Public(rec))
+	public := v.col.Public(rec)
+	v.publish(c, "create", public)
+	*r = *v.decode(public)
 	return nil
 }
 
@@ -160,6 +162,7 @@ func (v *View[T]) Update(c *Ctx, id string, r *T) error {
 	if err != nil {
 		return err
 	}
+	v.publish(c, "update", row)
 	*r = *v.decode(row)
 	return nil
 }
@@ -169,14 +172,24 @@ func (v *View[T]) Delete(c *Ctx, id string) error {
 	if v.col == nil {
 		return errNotStarted
 	}
-	n, err := c.DB.Delete(ctxContext(c), v.name, store.Eq("id", id))
+	ctx := ctxContext(c)
+	watchers := v.app.hub.Visible(ctx, c.DB, v.name, id)
+	n, err := c.DB.Delete(ctx, v.name, store.Eq("id", id))
 	if err != nil {
 		return err
 	}
 	if n == 0 {
 		return ErrNotFound
 	}
+	c.DB.AfterCommit(func() { v.app.hub.PublishDelete(watchers, v.name, id) })
 	return nil
+}
+
+// publish sends a realtime event once the write is committed: at once, or when the transaction of
+// a hook that called the view commits.
+func (v *View[T]) publish(c *Ctx, action string, public store.Record) {
+	ctx := ctxContext(c)
+	c.DB.AfterCommit(func() { v.app.hub.Publish(ctx, action, v.name, public) })
 }
 
 var errNotStarted = errors.New("orbit: typed view used before App.Start")

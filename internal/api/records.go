@@ -10,8 +10,10 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
+	"github.com/NikitaBerezhnyj/orbit/internal/realtime"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 	"github.com/NikitaBerezhnyj/orbit/internal/storage"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
@@ -29,11 +31,14 @@ type Records struct {
 	rules       *Rules
 	hooks       *Hooks
 	Storage     storage.Storage
+	// Hub receives an event for every create, update and delete.
+	Hub         *realtime.Hub
+	keepAlive   time.Duration
 	collections map[string]*schema.Collection
 }
 
 func NewRecords(s *store.Store, rules *Rules, hooks *Hooks, collections ...*schema.Collection) *Records {
-	r := &Records{store: s, rules: rules, hooks: hooks, collections: map[string]*schema.Collection{}}
+	r := &Records{store: s, rules: rules, hooks: hooks, Hub: realtime.NewHub(s), keepAlive: keepAliveEvery, collections: map[string]*schema.Collection{}}
 	for _, c := range collections {
 		r.collections[c.Name] = c
 	}
@@ -47,6 +52,7 @@ func (rc *Records) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/collections/{name}/records/{id}", rc.get)
 	mux.HandleFunc("PATCH /api/collections/{name}/records/{id}", rc.update)
 	mux.HandleFunc("DELETE /api/collections/{name}/records/{id}", rc.remove)
+	mux.HandleFunc("GET /api/realtime", rc.stream)
 	mux.HandleFunc("GET /api/files/{collection}/{id}/{field}", rc.serveFile)
 }
 
@@ -161,6 +167,7 @@ func (rc *Records) create(w http.ResponseWriter, r *http.Request) {
 		rc.writeWriteError(w, err)
 		return
 	}
+	rc.Hub.Publish(r.Context(), "create", col.Name, col.Public(rec))
 	rc.afterHooks(AfterCreate, col.Name, c, rec)
 	writeJSON(w, http.StatusCreated, col.Public(rec))
 }
@@ -227,6 +234,7 @@ func (rc *Records) update(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	rc.Hub.Publish(r.Context(), "update", col.Name, col.Public(row))
 	rc.afterHooks(AfterUpdate, col.Name, c, row)
 	writeJSON(w, http.StatusOK, col.Public(row))
 }
@@ -242,11 +250,13 @@ func (rc *Records) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var row store.Record
+	var watchers []*realtime.Sub
 	err := rc.store.Tx(r.Context(), func(tx *store.Tx) error {
 		var err error
 		if row, err = selectOne(r.Context(), tx.Store, col.Name, filter); err != nil {
 			return err
 		}
+		watchers = rc.Hub.Visible(r.Context(), tx.Store, col.Name, row.String("id"))
 		if err := rc.hooks.run(BeforeDelete, col.Name, c.inTx(tx), &row); err != nil {
 			return hookError{err}
 		}
@@ -262,6 +272,7 @@ func (rc *Records) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rc.deleteFiles(replacedKeys(col, row, nil)...)
+	rc.Hub.PublishDelete(watchers, col.Name, row.String("id"))
 	rc.afterHooks(AfterDelete, col.Name, c, row)
 	w.WriteHeader(http.StatusNoContent)
 }

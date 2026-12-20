@@ -15,6 +15,7 @@ import (
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
 	"github.com/NikitaBerezhnyj/orbit/internal/openapi"
 	"github.com/NikitaBerezhnyj/orbit/internal/ratelimit"
+	"github.com/NikitaBerezhnyj/orbit/internal/realtime"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
 	"github.com/NikitaBerezhnyj/orbit/internal/storage"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
@@ -38,6 +39,7 @@ type App struct {
 	store       *store.Store
 	storage     Storage
 	auth        *auth.Service
+	hub         *realtime.Hub
 	mailer      Mailer
 	rateN       int
 	rateEvery   time.Duration
@@ -274,6 +276,8 @@ func (a *App) startAuth(ctx context.Context) error {
 	all := append([]*schema.Collection{users}, a.collections...)
 	records := api.NewRecords(a.store, a.rules, a.hooks, all...)
 	records.Storage = a.storage
+	a.hub = records.Hub
+	svc.OnSessionEnd = a.hub.CloseSession
 	records.Routes(a.mux)
 	a.serveOpenAPI(all)
 	return nil
