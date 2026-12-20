@@ -9,6 +9,7 @@ services:
     environment:
       DB_URL: sqlite:/data/orbit.db
       ENV: production
+      STORAGE_PATH: /data/files
     volumes:
       - orbit-data:/data
     restart: unless-stopped
@@ -19,7 +20,9 @@ services:
     environment:
       DB_URL: postgres://orbit:${POSTGRES_PASSWORD:-orbit}@postgres:5432/orbit?sslmode=disable
       ENV: production
-    volumes: []
+      STORAGE_PATH: /data/files
+    volumes:
+      - orbit-files:/data/files
     depends_on:
       postgres:
         condition: service_healthy
@@ -42,4 +45,5 @@ services:
 
 volumes:
   orbit-data:
+  orbit-files:
   postgres-data:
