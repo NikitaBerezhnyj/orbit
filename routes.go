@@ -267,6 +267,21 @@ func inFields(t reflect.Type, pattern string) ([]inField, error) {
 			fields = append(fields, inField{index: i, src: fromBody})
 			continue
 		}
+		formName, _, _ := strings.Cut(sf.Tag.Get("form"), ",")
+		if sf.Type == reflect.TypeFor[Upload]() {
+			if formName == "" || formName == "-" {
+				return nil, fmt.Errorf("field %s: Upload needs a `form` tag", sf.Name)
+			}
+			fields = append(fields, inField{i, fromForm, formName})
+			continue
+		}
+		if formName != "" && formName != "-" {
+			if !scalarKind(sf.Type) {
+				return nil, fmt.Errorf("field %s: form tags need a string, number, bool or Upload", sf.Name)
+			}
+			fields = append(fields, inField{i, fromForm, formName})
+			continue
+		}
 		for _, s := range []struct {
 			tag string
 			src source
@@ -338,7 +353,7 @@ func scalarKind(t reflect.Type) bool {
 }
 
 func fillIn(in reflect.Value, fields []inField, hasJSON bool, w http.ResponseWriter, r *http.Request) error {
-	if hasForm(fields) {
+	if anyForm(fields) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxUploadBody)
 		if err := r.ParseMultipartForm(maxRouteBody); err != nil {
 			return errors.New("invalid multipart body")
@@ -371,6 +386,10 @@ func fillIn(in reflect.Value, fields []inField, hasJSON bool, w http.ResponseWri
 			if err := fv.Addr().Interface().(rawBody).setBody(body); err != nil {
 				return errors.New("invalid JSON body")
 			}
+		case fromForm:
+			if err := setForm(fv, f.name, r.MultipartForm); err != nil {
+				return err
+			}
 		case fromJSON:
 			if raw, ok := obj[f.name]; ok {
 				if err := json.Unmarshal(raw, fv.Addr().Interface()); err != nil {
@@ -398,7 +417,7 @@ func fillIn(in reflect.Value, fields []inField, hasJSON bool, w http.ResponseWri
 	return nil
 }
 
-func hasForm(fields []inField) bool {
+func anyForm(fields []inField) bool {
 	for _, f := range fields {
 		if f.src == fromForm {
 			return true

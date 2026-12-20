@@ -258,7 +258,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: file upload and download in typed routes
 
-- [ ] feat: add Upload and Download to typed routes
+- [x] feat: add Upload and Download to typed routes
   - Do: `orbit.Upload` in `In` with `form:"name"` (multipart, `Name`, `Size`, `Type`, `Open()`, text parts via `form:`) and `orbit.Download{Name, ContentType, Reader}` as `Out` per docs/SPEC.md (Upload and Download). Startup errors for `Upload` without `form:` and for `json:` mixed with `form:`. Use both in `examples/blog` (for example a CSV export of posts).
   - Done when: tests cover a multipart request with text and file parts, the startup errors, a download with headers and a closing reader, and a download on a POST route.
   - Check: `go test ./...`
