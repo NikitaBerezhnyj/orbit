@@ -132,12 +132,11 @@ Round v0.7 applies the public API audit before the freeze in v1.0. These are bre
 
 ## Features (v1.0)
 
-Round v1.0 is polish: the first install has to work, the auth mails have to be brandable, and inviting a person has to be possible without custom token code. After it the public API is frozen under the compatibility promise.
+Round v1.0 is polish: the first install has to work, and the auth mails have to be brandable. After it the public API is frozen under the compatibility promise.
 
 - **Install**: `go.mod` must not demand a patched toolchain from users. The `go` line is the documented minimum; CI uses a `toolchain` line.
-- **Mail**: `Message.HTML`, `multipart/alternative` over SMTP, and `app.MailTemplate(kind, MailTemplate{Subject, Text, HTML})` for the verify, reset, change-email and invite mails, with `{{.Email}}`, `{{.Link}}`, `{{.Token}}` and `{{.Expires}}`. The built-in English texts are the defaults. `app.SendMail(ctx, Message)` lets Project code send mail through the same mailer.
-- **Invitations**: `app.Auth().Invite(ctx, fields)` creates a passwordless user and mails a 7-day link; the invitee sets a password through `POST /api/auth/reset-password`, which also verifies the address. No invite endpoint is built in; a Project exposes it from its own route with its own permission check.
-- **Not included, on purpose** (written down in the docs so nobody expects them): two-factor authentication, magic links and email codes, passkeys, listing or revoking sessions, organizations and teams. They are additive and wait for demand; organizations touch multi-tenancy, which is out of scope.
+- **Mail**: `Message.HTML`, `multipart/alternative` over SMTP, and `app.MailTemplate(kind, MailTemplate{Subject, Text, HTML})` for the verify, reset and change-email mails, with `{{.Email}}`, `{{.Link}}`, `{{.Token}}` and `{{.Expires}}`. The built-in English texts are the defaults. `app.SendMail(ctx, Message)` lets Project code send mail through the same mailer.
+- **Not included, on purpose** (written down in the docs so nobody expects them): two-factor authentication, magic links and email codes, passkeys, listing or revoking sessions, invitations, organizations and teams (an invitation without organizations has no clear shape). They are additive and wait for demand; organizations touch multi-tenancy, which is out of scope.
 - **Documentation**: a production guide, the mail and invitation guide, a checked quickstart.
 
 ## Out of scope (v0.1 to v0.6)
