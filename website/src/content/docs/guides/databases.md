@@ -48,3 +48,18 @@ The compiled binary takes the same command: `./app transfer --to <DB_URL>`.
 - Sessions and tokens (`_orbit_*` tables) are not copied, so users sign in again. Roles come from your code.
 
 Afterwards, set `DB_URL` to the target and start the app.
+
+## Backups
+
+Do not copy a live SQLite file with `cp`: it can be caught mid-write, and in WAL mode the `-wal` file holds recent changes. Take a consistent copy while the app runs with the `sqlite3` tool:
+
+```
+sqlite3 orbit.db ".backup backup.db"
+sqlite3 orbit.db "VACUUM INTO 'backup.db'"
+```
+
+`VACUUM INTO` needs a target file that does not exist yet. Uploaded files on local disk (`STORAGE_PATH`) are not in the database; back that directory up too. For PostgreSQL use `pg_dump`:
+
+```
+pg_dump "postgres://user:pass@host:5432/db" > backup.sql
+```

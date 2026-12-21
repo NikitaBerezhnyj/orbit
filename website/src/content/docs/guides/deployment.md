@@ -22,7 +22,7 @@ JWT_SECRET=... ENV=production DB_URL=sqlite:/var/lib/myapp/orbit.db ./app serve
 
 `serve` is the default command. Run `migrate` before `serve` on every deploy, so pending destructive changes are resolved on purpose. Use `migrate --allow-destructive` only when you have reviewed them. The server shuts down gracefully on SIGINT and SIGTERM.
 
-Back up the database (`DB_URL`) regularly, and the directory `STORAGE_PATH` if you keep [files](/orbit/guides/files/) on local disk.
+Back up the database (`DB_URL`) regularly, see [Backups](/orbit/guides/databases/#backups), and the directory `STORAGE_PATH` if you keep [files](/orbit/guides/files/) on local disk.
 
 ## Docker
 
@@ -76,6 +76,12 @@ docker compose --profile postgres up --build app-postgres
 Set `POSTGRES_PASSWORD` in your environment or `.env`; the default is `orbit`, so change it for anything public. Without the profile only the SQLite `app` service runs. Run migrations the same way as above, for example `docker compose --profile postgres run --rm app-postgres migrate`.
 
 Without Docker, point `DB_URL` at your server, for example `postgres://user:pass@host:5432/db?sslmode=require`, and see [Databases](/orbit/guides/databases/) for the differences. Orbit does not move data between SQLite and PostgreSQL.
+
+## Health, readiness and timeouts
+
+`GET /health` answers 200 as long as the process runs: use it as a liveness probe. `GET /ready` answers 200 when the database answers a ping within 2 seconds and 503 otherwise, without details: use it as a readiness probe, so a load balancer stops sending traffic to an instance that lost its database.
+
+The server sets `ReadHeaderTimeout` to 10 seconds, `ReadTimeout` to 5 minutes for the whole request and `IdleTimeout` to 2 minutes. There is no `WriteTimeout`, because [realtime](/orbit/guides/realtime/) streams and file downloads are long-lived.
 
 ## Mail and proxies
 
