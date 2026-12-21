@@ -108,4 +108,5 @@ The list answers `{"items": [...], "total": N}`. The server sets `owner_id` in a
 
 - [Collections and fields](/orbit/guides/collections/)
 - [Rules and filters](/orbit/guides/rules/)
-- [Deployment](/orbit/guides/deployment/)
+- [Mail templates and SendMail](/orbit/guides/mail-templates/)
+- [Going to production](/orbit/guides/production/)

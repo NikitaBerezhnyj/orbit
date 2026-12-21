@@ -25,7 +25,7 @@ The result is one process and one static binary that you fully control. Orbit su
 
 ## Compatibility
 
-Orbit follows semantic versioning. While the version is 0.x the API may still change between minor versions. The public API is package `orbit` and the packages under `plugins/`; `internal/` is not covered and may change at any time. Types such as `Field` are aliases of internal types and show all their exported methods, but only the methods the documentation describes are part of the promise.
+Orbit follows semantic versioning. From v1.0 the promise holds: the API does not break within a major version, and a breaking change needs a new major version. Versions before 1.0 made no such promise. The public API is package `orbit` and the packages under `plugins/`; `internal/` is not covered and may change at any time. Types such as `Field` are aliases of internal types and show all their exported methods, but only the methods the documentation describes are part of the promise.
 
 ## What is not included
 
