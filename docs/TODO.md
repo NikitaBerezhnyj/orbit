@@ -422,15 +422,38 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Done when: `VERSION` is `0.6.0`.
   - Check: `go build ./... && go vet ./...`
 
-## refactor: public api audit
+## refactor: public api cleanup
 
-Runs after the v0.6.0 release, before v1.0. The owner decides each finding in between.
+Result of the public API audit (decided with the owner, see docs/PROGRESS.md). Each task is a breaking change on purpose: nobody uses 0.x yet. Update every doc, `examples/blog`, `cmd/orbit/templates` and test that uses the old form.
 
-- [ ] refactor: audit the exported API of orbit and plugins
-  - Do: list every exported name of package `orbit` and `plugins/*` (`go doc -all`) and review it against docs/SPEC.md (v0.6): internal types exposed other than as aliases, names that should be unexported, inconsistent naming or signatures, and anything a plugin cannot do through the public API alone (own listener, database access, issuing sessions, a gRPC-style plugin as the test case; write a throwaway test, do not commit it). Write the findings into the chat as a numbered list with a recommendation each and stop; change no code in this task.
-  - Done when: the owner has the list and has decided each item.
-  - Check: none
-- [ ] refactor: apply the approved audit findings
-  - Do: make the changes the owner approved, update docs and `examples/blog`, keep each finding in its own commit.
-  - Done when: the approved list is empty and `Ctx.DB` is decided one way or the other.
+- [ ] refactor: keep permission grants in the App instead of a global
+  - Do: `app.Grant(role Role, p ...Permission)` replaces `Role.Grant`. The grants table lives in the App's auth service; a `User` built for a request keeps a reference to it, so `c.User.Can(p)` keeps working and an anonymous or nil user still holds nothing. Remove `Role.Grant`, the package-level `grants` and `ResetGrants`. Granting an undeclared permission or to an undeclared role stays a startup error. Update docs/adr/0007 (consequences) and the permissions guide.
+  - Done when: a test builds two Apps in one process with different grants and each sees only its own; every old test and the example still pass.
   - Check: `go build ./... && go vet ./... && go test ./...`
+- [ ] refactor: replace Ctx.DB with a public orbit.DB interface
+  - Do: `orbit.DB` is an interface with only what Project code needs: `Select`, `Count`, `Insert`, `Update`, `Delete`, `Exec`, `Rows`, `Raw` and `Tx(ctx, func(DB) error) error`. `Ctx.DB` has that type. `*store.Store` implements it; internal code that needs the rest (`AfterCommit`, `SchemaTx`, `Classify`, `Dialect`, `Close`, `SetPaths`) gets the store through an internal accessor, not through the field. `Close`, `SetPaths`, `SchemaTx`, `Classify` and `Dialect` are not reachable from `orbit`. `Record`, `Filter` and `Query` stay aliases. Update the custom-routes, databases, hooks and typed-records guides.
+  - Done when: a Project cannot call the removed methods (checked by a test that compiles a small program or by `go doc orbit.DB`); hooks still get the transaction-bound DB; the example blog and all tests pass.
+  - Check: `go build ./... && go vet ./... && go test ./...`
+- [ ] refactor: rename access rules to CreateRule, ReadRule, UpdateRule and DeleteRule
+  - Do: rename `App.Create`, `App.Read`, `App.Update`, `App.Delete` (the rule setters) so they no longer share verbs with `View.Create/Update/Delete`. Keep the signatures. Update the README, website, scaffold templates, `examples/blog`, OpenAPI text, SPEC samples and error messages that name the method.
+  - Done when: `grep -rn 'app\.\(Read\|Create\|Update\|Delete\)(' ` finds nothing outside `View`, and the site builds.
+  - Check: `go build ./... && go vet ./... && go test ./... && npm --prefix website run build`
+- [ ] refactor: make the builder and filter helpers real functions
+  - Do: `String`, `Int`, `Float`, `Bool`, `Time`, `Password`, `Relation`, `File`, `Allow`, `Deny`, `Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte`, `In`, `And`, `Or` become functions with a one-line doc comment each, so `go doc` shows them as functions and they cannot be reassigned. `ErrFileNotFound` and `ErrUserNotFound` stay variables.
+  - Done when: `go doc orbit` lists them under `func`, and nothing else changed for callers.
+  - Check: `go build ./... && go vet ./... && go test ./...`
+- [ ] fix: make App.Use after start fail loudly and document Auth
+  - Do: `App.Use` after the app has started panics like `Collection` does (today it is silently ignored). The doc comment of `App.Auth` says its methods work only after `Start` (not inside `Install`) and return an error before that.
+  - Done when: a test covers the panic and `Auth()` before `Start`.
+  - Check: `go test ./...`
+
+## docs: v0.7 documentation and release
+
+- [ ] docs: update the website and README for v0.7
+  - Do: guides for the new `app.Grant`, `orbit.DB` and the rule names, the compatibility paragraph says exported methods of aliased types such as `Field` are not all part of the promise (only the documented ones), the roadmap page from docs/ROADMAP.md. Every code sample is checked against the real API or `examples/blog`.
+  - Done when: the site builds and no page shows `Role.Grant`, `c.DB` as the store type or the old rule setter names.
+  - Check: `npm --prefix website install && npm --prefix website run build`
+- [ ] chore: bump the version to 0.7.0
+  - Do: set `VERSION` to `0.7.0`. Mark v0.7 as released in docs/ROADMAP.md and the SPEC "Current state".
+  - Done when: `VERSION` is `0.7.0`.
+  - Check: `go build ./... && go vet ./...`

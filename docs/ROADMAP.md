@@ -13,7 +13,7 @@ Versions after v0.6 (v0.1 to v0.6 are released). Every version ends with a docum
 - WebSocket as a plugin, for clients that stream data to the server (games, collaborative editing). It needs a third-party library.
 - Several files per field, a sweeper for orphaned files, presigned S3 URLs, a ticket-less browser flow for realtime.
 - Reverse relations in `expand`.
-- A gRPC plugin (`plugins/grpc`) for service-to-service calls, only if the public plugin API proves sufficient and there is demand. It would add `grpc-go` as a dependency of that plugin only.
+- A gRPC plugin (`plugins/grpc`) for service-to-service calls, only if there is demand. It first needs optional plugin start and stop interfaces, `app.Ctx(ctx, user)` for use outside an HTTP request and `Auth().Authenticate(ctx, accessToken)`, all additive. It would add `grpc-go` as a dependency of that plugin only.
 - CORS groups with different policies per route pattern.
 
 ## Deliberately not planned

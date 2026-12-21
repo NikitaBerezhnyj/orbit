@@ -112,11 +112,23 @@ Round v0.6 hardens what exists before the API is frozen in v1.0. Nobody depends 
 - **Server timeouts**: `ReadHeaderTimeout` 10 s (as now), `ReadTimeout` 5 minutes for the whole request, `IdleTimeout` 2 minutes. No `WriteTimeout`: realtime streams and downloads are long-lived.
 - **Account management** (all need an access token): `POST /api/auth/change-password` takes `current_password` and `new_password`; it revokes every other session of the user and keeps the current one. A passwordless user (OAuth) may set a first password without `current_password`. `POST /api/auth/change-email` takes the new `email` and the `password` (not needed for passwordless users) and mails a single-use token (24 hours, stored hashed) to the new address; it always answers 200 so it never reveals whether the address is taken. `POST /api/auth/confirm-email-change` takes the token, switches the address, marks it verified and revokes the other sessions; a taken address answers the generic 400. `DELETE /api/auth/me` takes `password` (not needed for passwordless users) and deletes the user with their sessions, refresh tokens and OAuth identities; relations pointing to the user follow their `OnDelete` (a `Restrict` relation answers 409). The three endpoints share the auth rate limit and appear in OpenAPI.
 - **Readiness**: `GET /ready` answers 200 when the database answers a ping within 2 seconds and 503 otherwise, without details. `GET /health` stays a plain liveness check.
-- **Public API audit** (after the v0.6.0 release, before v1.0): every exported name of package `orbit` and of `plugins/*` is reviewed. Internal types may appear only as aliases of the exported name (never under another name), and names that should not be public are unexported. `Ctx.DB` (currently the internal store) is the known suspect. The audit also checks that a plugin can start its own listener, use the database and issue sessions through the public API only, which is what a future gRPC plugin would need. Findings are listed for the owner's decision before anything is changed.
+- **Public API audit**: done after v0.6.0, its result is v0.7.
 - **Compatibility note**: a short paragraph in README and on the website: semantic versioning, the public API is package `orbit` and `plugins/*`, `internal/` is not covered. No separate document and no migration guide, because nobody uses the 0.x versions.
 - **CI checks**: the `check` job also runs `go test -race`, `staticcheck` and `govulncheck`.
 - **Documentation**: a note on backing up SQLite (copy while the app runs with `sqlite3 .backup` or `VACUUM INTO`) and PostgreSQL (`pg_dump`), website pages for all of the above, then `VERSION` becomes `0.6.0`.
 - Out of scope: metrics, structured logging, an admin UI, gRPC and WebSocket (a gRPC plugin can be written later if there is demand), CORS groups.
+
+## Features (v0.7)
+
+Round v0.7 applies the public API audit before the freeze in v1.0. These are breaking changes, accepted because nobody uses 0.x.
+
+- **Grants per App**: `app.Grant(role, permissions...)` replaces `role.Grant(...)`; two Apps in one process no longer share grants. `c.User.Can(p)` is unchanged.
+- **`orbit.DB`**: `Ctx.DB` is a small interface (`Select`, `Count`, `Insert`, `Update`, `Delete`, `Exec`, `Rows`, `Raw`, `Tx`), not the internal store, so only those methods are promised.
+- **Rule names**: `CreateRule`, `ReadRule`, `UpdateRule`, `DeleteRule` replace `Create`, `Read`, `Update`, `Delete` on `App`, which no longer clash with `View` operations.
+- **Real functions**: the field builders and filter helpers are functions with doc comments, not `var` aliases.
+- **`App.Use` after start** panics instead of being ignored.
+- Kept on purpose: `Allow`/`Deny` names (the rule about aliases concerns types), `orbit.Tokens` and `oauth.Tokens` field names, `ErrFileNotFound` and `ErrUserNotFound` as variables, `s3.Plugin` exporting `Get/Put/Delete`.
+- Not in v0.7, additive after v1.0 and only on demand: optional plugin lifecycle interfaces (start and stop), `app.Ctx(ctx, user)` for code outside an HTTP request, `Auth().Authenticate(ctx, accessToken)`. They are what a gRPC plugin needs.
 
 ## Out of scope (v0.1 to v0.6)
 Reverse relations, WebSocket (SSE only; a plugin if there is demand), outgoing webhooks, several files per field, orphan-file sweeping, realtime across several instances, admin UI, faster hot reload (v1.0), multi-tenancy, sandboxing untrusted code, distributed features, autoscaling. Where each goes is in docs/ROADMAP.md.
