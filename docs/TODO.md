@@ -453,7 +453,7 @@ Result of the public API audit (decided with the owner, see docs/PROGRESS.md). E
   - Do: guides for the new `app.Grant`, `orbit.DB` and the rule names, the compatibility paragraph says exported methods of aliased types such as `Field` are not all part of the promise (only the documented ones), the roadmap page from docs/ROADMAP.md. Every code sample is checked against the real API or `examples/blog`.
   - Done when: the site builds and no page shows `Role.Grant`, `c.DB` as the store type or the old rule setter names.
   - Check: `npm --prefix website install && npm --prefix website run build`
-- [ ] chore: bump the version to 0.7.0
+- [x] chore: bump the version to 0.7.0
   - Do: set `VERSION` to `0.7.0`. Mark v0.7 as released in docs/ROADMAP.md and the SPEC "Current state".
   - Done when: `VERSION` is `0.7.0`.
   - Check: `go build ./... && go vet ./...`
