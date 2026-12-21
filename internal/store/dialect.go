@@ -118,5 +118,5 @@ func Open(url string) (*Store, error) {
 	case strings.HasPrefix(url, "postgres://"), strings.HasPrefix(url, "postgresql://"):
 		return openPostgres(url)
 	}
-	return nil, errors.New("store: unsupported DB_URL: use sqlite:<path>, sqlite::memory:, postgres://... or postgresql://...")
+	return nil, errors.New("store: unsupported DB_URL: use sqlite:<path>, sqlite::memory:, postgres://<url> or postgresql://<url>")
 }

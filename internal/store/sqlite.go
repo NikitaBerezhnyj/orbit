@@ -12,7 +12,7 @@ import (
 
 func openSQLite(path string) (*Store, error) {
 	if path == "" {
-		return nil, errors.New("store: DB_URL sqlite: needs a path or :memory:")
+		return nil, errors.New("store: DB_URL sqlite: needs a path or the name :memory")
 	}
 	const pragmas = "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
 	memory := path == ":memory:"
