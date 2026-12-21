@@ -90,3 +90,15 @@ func (a *Service) IssueSession(ctx context.Context, userID string) (Tokens, erro
 	return a.tokens(ctx, session, userID)
 }
 
+
+// PublicUser returns the user as login responses show it (no password).
+func (a *Service) PublicUser(ctx context.Context, id string) (store.Record, error) {
+	rows, err := a.Store.Select(ctx, UsersCollection, store.Query{Filter: store.Eq("id", id), Limit: 1})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, ErrUserNotFound
+	}
+	return a.Users.Public(rows[0]), nil
+}
