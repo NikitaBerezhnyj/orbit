@@ -147,6 +147,7 @@ func TestRateLimitOnAuthRoutes(t *testing.T) {
 
 	app := newTestApp()
 	app.RateLimit(RateLimitAuth, 2, time.Hour)
+	//lint:ignore SA4000 each call consumes one request of the rate limit
 	if status(app, "/api/auth/ping") != 200 || status(app, "/api/auth/ping") != 200 || status(app, "/api/auth/ping") != 429 {
 		t.Fatal("third auth request should be limited")
 	}
