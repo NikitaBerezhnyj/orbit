@@ -320,3 +320,32 @@ func TestBlogCSVExportAndImport(t *testing.T) {
 		}
 	})
 }
+
+func TestGitHubLogin(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
+		t.Setenv("DB_URL", "sqlite::memory:")
+		t.Setenv("APP_URL", "http://localhost:8080")
+		t.Setenv("GITHUB_CLIENT_ID", "")
+		t.Setenv("GITHUB_CLIENT_SECRET", "")
+		if enabled {
+			t.Setenv("GITHUB_CLIENT_ID", "id")
+			t.Setenv("GITHUB_CLIENT_SECRET", "secret")
+		}
+		app, err := orbit.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		Setup(app)
+		stop, err := app.Start(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := client{t, app.Handler()}
+		code, _ := c.do("", "GET", "/oauth", nil)
+		if enabled != (code == http.StatusOK) {
+			t.Errorf("enabled=%v: GET /oauth = %d", enabled, code)
+		}
+		stop()
+	}
+}

@@ -348,7 +348,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: add the start, callback, exchange and identities endpoints (and the redirect and cookie behaviour) to the generated specification when the plugin is installed.
   - Done when: tests cover the paths with and without the plugin.
   - Check: `go test ./internal/openapi/... ./...`
-- [ ] feat: add OAuth login to examples/blog
+- [x] feat: add OAuth login to examples/blog
   - Do: enable one provider from environment variables in `examples/blog`, with a `.env.example` entry and a tiny HTML page that starts the flow, exchanges the code with a PKCE verifier and shows the logged-in user.
   - Done when: the example builds, starts without OAuth variables set, and `go test ./examples/...` passes.
   - Check: `go build ./... && go test ./examples/...`
