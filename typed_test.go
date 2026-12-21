@@ -260,10 +260,10 @@ func TestTypedHooks(t *testing.T) {
 		})
 		arts.AfterDelete(func(c *Ctx, a *article) error { events = append(events, "deleted "+a.Title); return nil })
 		start(t, app)
-		app.Create("articles", func(*Ctx) bool { return true })
-		app.Update("articles", func(*Ctx) Filter { return Allow() })
-		app.Delete("articles", func(*Ctx) Filter { return Allow() })
-		app.Read("articles", func(*Ctx) Filter { return Allow() })
+		app.CreateRule("articles", func(*Ctx) bool { return true })
+		app.UpdateRule("articles", func(*Ctx) Filter { return Allow() })
+		app.DeleteRule("articles", func(*Ctx) Filter { return Allow() })
+		app.ReadRule("articles", func(*Ctx) Filter { return Allow() })
 		h := app.Handler()
 
 		do := func(method, path, body string) (int, string) {

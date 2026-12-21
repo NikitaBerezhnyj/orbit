@@ -21,15 +21,15 @@ func main() {
 		"body":     orbit.String(),
 		"owner_id": orbit.String().Required(),
 	})
-	app.Read("posts", func(c *orbit.Ctx) orbit.Filter { return orbit.Allow() })
-	app.Create("posts", func(c *orbit.Ctx) bool { return c.User != nil })
-	app.Update("posts", func(c *orbit.Ctx) orbit.Filter {
+	app.ReadRule("posts", func(c *orbit.Ctx) orbit.Filter { return orbit.Allow() })
+	app.CreateRule("posts", func(c *orbit.Ctx) bool { return c.User != nil })
+	app.UpdateRule("posts", func(c *orbit.Ctx) orbit.Filter {
 		if c.User == nil {
 			return nil
 		}
 		return orbit.Eq("owner_id", c.User.ID)
 	})
-	app.Delete("posts", func(c *orbit.Ctx) orbit.Filter {
+	app.DeleteRule("posts", func(c *orbit.Ctx) orbit.Filter {
 		if c.User == nil {
 			return nil
 		}

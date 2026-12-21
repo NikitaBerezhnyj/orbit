@@ -50,7 +50,7 @@ func TestPluginRegistersCollectionHookAndRoute(t *testing.T) {
 	app := pluginApp(t)
 	app.Use(&pluginFunc{install: func(a *App) error {
 		a.Collection("notes", Fields{"title": String()})
-		a.Create("notes", func(*Ctx) bool { return true })
+		a.CreateRule("notes", func(*Ctx) bool { return true })
 		a.BeforeCreate("notes", func(_ *Ctx, r *Record) error {
 			r.Set("title", "from hook")
 			return nil

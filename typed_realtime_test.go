@@ -74,7 +74,7 @@ func TestTypedWriteInHookTransactionWaitsForCommit(t *testing.T) {
 			return nil
 		})
 		start(t, app)
-		app.Create("categories", func(*Ctx) bool { return true })
+		app.CreateRule("categories", func(*Ctx) bool { return true })
 		sub := app.hub.Subscribe("", map[string]store.Filter{"articles": store.All()})
 		h := app.Handler()
 		post := func(name string) int {

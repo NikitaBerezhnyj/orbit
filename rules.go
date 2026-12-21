@@ -13,23 +13,23 @@ type Ctx = api.Ctx
 // DB is the database access of a Ctx. It skips rules and hooks.
 type DB = api.DB
 
-// Read sets the read rule of a collection. Only records matching the returned filter are visible.
-func (a *App) Read(collection string, rule func(*Ctx) Filter) {
+// ReadRule sets the read rule of a collection. Only records matching the returned filter are visible.
+func (a *App) ReadRule(collection string, rule func(*Ctx) Filter) {
 	a.rules.Set(api.Read, collection, rule)
 }
 
-// Update sets the update rule of a collection. Only records matching the returned filter can be changed.
-func (a *App) Update(collection string, rule func(*Ctx) Filter) {
+// UpdateRule sets the update rule of a collection. Only records matching the returned filter can be changed.
+func (a *App) UpdateRule(collection string, rule func(*Ctx) Filter) {
 	a.rules.Set(api.Update, collection, rule)
 }
 
-// Delete sets the delete rule of a collection. Only records matching the returned filter can be deleted.
-func (a *App) Delete(collection string, rule func(*Ctx) Filter) {
+// DeleteRule sets the delete rule of a collection. Only records matching the returned filter can be deleted.
+func (a *App) DeleteRule(collection string, rule func(*Ctx) Filter) {
 	a.rules.Set(api.Delete, collection, rule)
 }
 
-// Create sets the create rule of a collection. Without a rule every operation is denied.
-func (a *App) Create(collection string, rule func(*Ctx) bool) {
+// CreateRule sets the create rule of a collection. Without a rule every operation is denied.
+func (a *App) CreateRule(collection string, rule func(*Ctx) bool) {
 	a.rules.SetCreate(collection, rule)
 }
 

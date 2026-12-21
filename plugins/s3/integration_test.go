@@ -57,9 +57,9 @@ func TestS3FileField(t *testing.T) {
 	app.DefaultRole("user")
 	app.Use(New(cfg))
 	app.Collection("docs", orbit.Fields{"file": orbit.File()})
-	app.Create("docs", func(*orbit.Ctx) bool { return true })
-	app.Read("docs", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
-	app.Delete("docs", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
+	app.CreateRule("docs", func(*orbit.Ctx) bool { return true })
+	app.ReadRule("docs", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
+	app.DeleteRule("docs", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
 	stop, err := app.Start(context.Background())
 	if err != nil {
 		t.Fatal(err)

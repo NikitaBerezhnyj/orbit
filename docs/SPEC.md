@@ -30,8 +30,8 @@ func main() {
         "body":     orbit.String(),
         "owner_id": orbit.String().Required(),
     })
-    app.Read("posts", func(c *orbit.Ctx) orbit.Filter { return orbit.Allow() })
-    app.Update("posts", func(c *orbit.Ctx) orbit.Filter { return orbit.Eq("owner_id", c.User.ID) })
+    app.ReadRule("posts", func(c *orbit.Ctx) orbit.Filter { return orbit.Allow() })
+    app.UpdateRule("posts", func(c *orbit.Ctx) orbit.Filter { return orbit.Eq("owner_id", c.User.ID) })
     app.BeforeCreate("posts", func(c *orbit.Ctx, r *orbit.Record) error { r.Set("owner_id", c.User.ID); return nil })
     app.Run()
 }

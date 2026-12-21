@@ -38,7 +38,7 @@ func TestPermissionsInRuleAndHook(t *testing.T) {
 	app.DefaultRole(reader)
 	app.Permissions(publish, pin)
 	app.Collection("posts", Fields{"title": String()})
-	app.Create("posts", func(c *Ctx) bool { return c.User.Can(publish) })
+	app.CreateRule("posts", func(c *Ctx) bool { return c.User.Can(publish) })
 	app.BeforeCreate("posts", func(c *Ctx, _ *Record) error {
 		if !c.User.Can(pin) {
 			return errors.New("cannot pin")

@@ -98,7 +98,7 @@ func TestStorageCanBeReplaced(t *testing.T) {
 	mem := &memStorage{files: map[string]string{}}
 	app.Storage(mem)
 	app.Collection("notes", Fields{"title": String()})
-	app.Create("notes", func(*Ctx) bool { return true })
+	app.CreateRule("notes", func(*Ctx) bool { return true })
 	app.BeforeCreate("notes", func(c *Ctx, r *Record) error {
 		return c.Storage.Put(c.Request.Context(), "from-hook", strings.NewReader("hook"), "")
 	})

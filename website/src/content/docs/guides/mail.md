@@ -56,7 +56,7 @@ Orbit serves no such pages. Your frontend reads the token and posts it to the AP
 Tokens are valid for 24 hours. Login does not require verification. Rules decide what an unverified user may do through `c.User.Verified`:
 
 ```go
-app.Create("posts", func(c *orbit.Ctx) bool { return c.User != nil && c.User.Verified })
+app.CreateRule("posts", func(c *orbit.Ctx) bool { return c.User != nil && c.User.Verified })
 ```
 
 Clients cannot set `verified`: the records API answers 400 for a `users` body containing it, and registration ignores it.

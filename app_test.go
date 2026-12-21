@@ -118,11 +118,11 @@ func TestStartupRoleErrors(t *testing.T) {
 func TestServeRejectsRulesForUnknownCollection(t *testing.T) {
 	app, _ := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret})
 	app.Collection("posts", Fields{"title": String()})
-	app.Read("posts", func(*Ctx) Filter { return Allow() })
+	app.ReadRule("posts", func(*Ctx) Filter { return Allow() })
 	if err := app.validateRules(); err != nil {
 		t.Fatal(err)
 	}
-	app.Create("ghosts", func(*Ctx) bool { return true })
+	app.CreateRule("ghosts", func(*Ctx) bool { return true })
 	if err := app.serve(); err == nil || !strings.Contains(err.Error(), `"ghosts"`) {
 		t.Fatalf("serve: %v", err)
 	}

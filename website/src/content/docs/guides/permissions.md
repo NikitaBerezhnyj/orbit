@@ -28,7 +28,7 @@ app.Grant(Editor, Publish)
 Use the permission in a rule or a hook:
 
 ```go
-app.Create("posts", func(c *orbit.Ctx) bool { return c.User.Can(Publish) })
+app.CreateRule("posts", func(c *orbit.Ctx) bool { return c.User.Can(Publish) })
 
 app.BeforeCreate("posts", func(c *orbit.Ctx, _ *orbit.Record) error {
 	if !c.User.Can(Pin) {

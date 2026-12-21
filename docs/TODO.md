@@ -434,7 +434,7 @@ Result of the public API audit (decided with the owner, see docs/PROGRESS.md). E
   - Do: `orbit.DB` is an interface with only what Project code needs: `Select`, `Count`, `Insert`, `Update`, `Delete`, `Exec`, `Rows`, `Raw` and `Tx(ctx, func(DB) error) error`. `Ctx.DB` has that type. `*store.Store` implements it; internal code that needs the rest (`AfterCommit`, `SchemaTx`, `Classify`, `Dialect`, `Close`, `SetPaths`) gets the store through an internal accessor, not through the field. `Close`, `SetPaths`, `SchemaTx`, `Classify` and `Dialect` are not reachable from `orbit`. `Record`, `Filter` and `Query` stay aliases. Update the custom-routes, databases, hooks and typed-records guides.
   - Done when: a Project cannot call the removed methods (checked by a test that compiles a small program or by `go doc orbit.DB`); hooks still get the transaction-bound DB; the example blog and all tests pass.
   - Check: `go build ./... && go vet ./... && go test ./...`
-- [ ] refactor: rename access rules to CreateRule, ReadRule, UpdateRule and DeleteRule
+- [x] refactor: rename access rules to CreateRule, ReadRule, UpdateRule and DeleteRule
   - Do: rename `App.Create`, `App.Read`, `App.Update`, `App.Delete` (the rule setters) so they no longer share verbs with `View.Create/Update/Delete`. Keep the signatures. Update the README, website, scaffold templates, `examples/blog`, OpenAPI text, SPEC samples and error messages that name the method.
   - Done when: `grep -rn 'app\.\(Read\|Create\|Update\|Delete\)(' ` finds nothing outside `View`, and the site builds.
   - Check: `go build ./... && go vet ./... && go test ./... && npm --prefix website run build`
