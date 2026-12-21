@@ -52,6 +52,7 @@ if c.User.Role == Admin {
 | `GET /api/auth/me`            | none, `Authorization` header | the current user                         |
 | `POST /api/auth/forgot-password`, `reset-password` | see [Password reset](/orbit/guides/mail/) | |
 | `POST /api/auth/request-verification`, `verify` | see [Email verification](/orbit/guides/mail/) | |
+| `POST /api/auth/change-password`, `change-email`, `confirm-email-change`, `DELETE /api/auth/me` | see [Account management](#account-management) | |
 
 Register and login answer:
 
@@ -67,6 +68,22 @@ Send the access token as `Authorization: Bearer <access_token>`. A request witho
 - A failed login never reveals whether the email exists. A duplicate registration answers with the generic `registration failed`.
 - Logout takes effect immediately: access tokens of a revoked session are rejected.
 - All `/api/auth/*` routes are [rate limited](/orbit/guides/rate-limiting/) and answer 429 over the limit.
+
+## Account management
+
+These endpoints need an access token and share the auth [rate limit](/orbit/guides/rate-limiting/).
+
+| Endpoint | Body | Result |
+| -------- | ---- | ------ |
+| `POST /api/auth/change-password` | `current_password`, `new_password` | 200; every other session of the user is revoked, the current one stays |
+| `POST /api/auth/change-email` | `email` (new), `password` | 200; a single-use token, valid 24 hours, is mailed to the new address |
+| `POST /api/auth/confirm-email-change` | `token` | 200; the address is switched and marked verified, the other sessions are revoked |
+| `DELETE /api/auth/me` | `password` | 204; the user is deleted with sessions, refresh tokens and OAuth identities |
+
+- A user without a password (signed up through [OAuth](/orbit/guides/oauth/)) can set a first password without `current_password`, and can change the email or delete the account without `password`.
+- `change-email` always answers 200, so it never reveals whether an address is taken. A token for an address that became taken answers the generic 400.
+- The link in the mail is `APP_URL/confirm-email?token=...`. Your frontend serves that page and posts the token to `confirm-email-change`. Mail must be configured, see [Password reset and email verification](/orbit/guides/mail/).
+- Relations that point to the user follow their `OnDelete`; a `Restrict` relation makes `DELETE /api/auth/me` answer 409. `BeforeDelete` hooks of `users` run inside the deletion, and an error from one answers 400.
 
 ## Social login
 
