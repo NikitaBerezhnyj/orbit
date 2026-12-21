@@ -413,7 +413,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## docs: v0.6 documentation and release
 
-- [ ] docs: update the website and README for v0.6
+- [x] docs: update the website and README for v0.6
   - Do: pages or sections for CORS, rate limit groups (replace the old rate limiting page content), account management endpoints, readiness and timeouts, the backup note (SQLite `.backup` or `VACUUM INTO`, PostgreSQL `pg_dump`), the configuration reference (`CORS_ORIGINS`), OpenAPI additions, roadmap page from docs/ROADMAP.md (also fix its v1.0 list to match). A short compatibility paragraph in README and on the introduction page: semantic versioning, public API is package `orbit` and `plugins/*`, `internal/` is not covered. Every code sample is checked against the real API or `examples/blog`.
   - Done when: the site builds and no page shows the old `app.RateLimit(n, per)` form.
   - Check: `npm --prefix website install && npm --prefix website run build`
