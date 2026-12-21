@@ -49,10 +49,16 @@ func (k jwk) key() (crypto.PublicKey, error) {
 	case "EC":
 		x, err1 := b64(k.X)
 		y, err2 := b64(k.Y)
-		if err := errors.Join(err1, err2); err != nil || k.Crv != "P-256" || !elliptic.P256().IsOnCurve(x, y) {
+		if err := errors.Join(err1, err2); err != nil || k.Crv != "P-256" || x.BitLen() > 256 || y.BitLen() > 256 {
 			return nil, errors.New("bad EC key")
 		}
-		return &ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y}, nil
+		point := append([]byte{4}, x.FillBytes(make([]byte, 32))...)
+		point = append(point, y.FillBytes(make([]byte, 32))...)
+		pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), point)
+		if err != nil {
+			return nil, errors.New("bad EC key")
+		}
+		return pub, nil
 	}
 	return nil, errors.New("unsupported key type")
 }
