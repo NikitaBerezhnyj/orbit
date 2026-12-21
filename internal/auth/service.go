@@ -227,11 +227,11 @@ func (a *Service) login(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	hash := a.dummyHash
-	if len(rows) > 0 {
-		hash = rows[0].String("password")
+	hash, usable := a.dummyHash, false
+	if len(rows) > 0 && rows[0].String("password") != "" {
+		hash, usable = rows[0].String("password"), true
 	}
-	if !schema.CheckPassword(password, hash) || len(rows) == 0 {
+	if !schema.CheckPassword(password, hash) || !usable {
 		writeError(w, http.StatusUnauthorized, errUnauthorized.Error())
 		return
 	}

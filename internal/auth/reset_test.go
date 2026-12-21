@@ -166,3 +166,44 @@ func TestResetEndpointsNotFoundWithoutMail(t *testing.T) {
 		}
 	})
 }
+
+func insertPasswordless(t *testing.T, e *env, s *store.Store, email string) {
+	t.Helper()
+	rec, err := e.svc.Users.ForCreate(map[string]any{"email": email, "role_id": "user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Insert(ctx, UsersCollection, rec); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPasswordlessUser(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		e, m := resetEnv(t, s)
+		insertPasswordless(t, e, s, "plug@x.io")
+
+		_, unknown := e.do("POST", "/api/auth/login", "", map[string]any{"email": "ghost@x.io", "password": "whatever pass"})
+		for _, pw := range []string{"", "whatever pass", "orbit-dummy-password"} {
+			code, out := e.do("POST", "/api/auth/login", "", map[string]any{"email": "plug@x.io", "password": pw})
+			if code != 401 || out["error"] != unknown["error"] {
+				t.Fatalf("login with %q: %d %v", pw, code, out)
+			}
+		}
+
+		if code, out := e.do("POST", "/api/auth/register", "", map[string]any{"email": "new@x.io"}); code != 400 {
+			t.Fatalf("register without password: %d %v", code, out)
+		}
+
+		if code, _ := e.do("POST", "/api/auth/forgot-password", "", map[string]any{"email": "plug@x.io"}); code != 200 {
+			t.Fatalf("forgot: %d", code)
+		}
+		token := tokenFrom(t, m.next(t))
+		if code, out := e.do("POST", "/api/auth/reset-password", "", map[string]any{"token": token, "password": "first password"}); code != 200 {
+			t.Fatalf("reset: %d %v", code, out)
+		}
+		if code, _ := e.do("POST", "/api/auth/login", "", map[string]any{"email": "plug@x.io", "password": "first password"}); code != 200 {
+			t.Fatalf("login after reset: %d", code)
+		}
+	})
+}
