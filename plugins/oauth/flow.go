@@ -117,17 +117,17 @@ func (p *Plugin) callback(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, r, st, "provider_error")
 		return
 	}
-	token, err := p.exchange(r.Context(), prov, code, st.Verifier)
+	tokens, err := p.exchange(r.Context(), prov, code, st.Verifier)
 	if err != nil {
 		p.fail(w, r, st, "exchange_failed")
 		return
 	}
-	profile, err := p.profile(r.Context(), prov, token)
+	profile, err := p.profile(r.Context(), prov, tokens.AccessToken)
 	if err != nil {
 		p.fail(w, r, st, "profile_failed")
 		return
 	}
-	p.complete(w, r, st, profile)
+	p.complete(w, r, st, profile, tokens)
 }
 
 func (p *Plugin) fail(w http.ResponseWriter, r *http.Request, st flowState, code string) {
@@ -142,27 +142,28 @@ func (p *Plugin) fail(w http.ResponseWriter, r *http.Request, st flowState, code
 	http.Redirect(w, r, u.String(), http.StatusFound)
 }
 
-func (p *Plugin) exchange(ctx context.Context, prov Custom, code, verifier string) (string, error) {
+func (p *Plugin) exchange(ctx context.Context, prov Custom, code, verifier string) (Tokens, error) {
 	form := url.Values{
 		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {p.callbackURL(prov.Name)},
 		"client_id": {prov.ClientID}, "client_secret": {prov.ClientSecret}, "code_verifier": {verifier},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, prov.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", err
+		return Tokens{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	var out struct {
-		AccessToken string `json:"access_token"`
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
 	}
 	if err := p.doJSON(req, &out); err != nil {
-		return "", err
+		return Tokens{}, err
 	}
 	if out.AccessToken == "" {
-		return "", errors.New("no access token")
+		return Tokens{}, errors.New("no access token")
 	}
-	return out.AccessToken, nil
+	return Tokens{AccessToken: out.AccessToken, RefreshToken: out.RefreshToken}, nil
 }
 
 func (p *Plugin) profile(ctx context.Context, prov Custom, token string) (Profile, error) {

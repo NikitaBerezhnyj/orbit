@@ -56,7 +56,7 @@ func (pr Profile) email() (string, bool) {
 }
 
 // complete turns the provider's profile into a user and hands the browser back a one-time code.
-func (p *Plugin) complete(w http.ResponseWriter, r *http.Request, st flowState, prof Profile) {
+func (p *Plugin) complete(w http.ResponseWriter, r *http.Request, st flowState, prof Profile, tokens Tokens) {
 	prov := p.providers[st.Provider]
 	db, ctx := orbitDB(r), r.Context()
 	subject := prof.subject()
@@ -130,6 +130,17 @@ func (p *Plugin) complete(w http.ResponseWriter, r *http.Request, st flowState, 
 		})
 		if err != nil {
 			p.fail(w, r, st, "provider_error")
+			return
+		}
+	}
+
+	if p.cfg.OnLogin != nil {
+		user, err := auth.FindUser(ctx, "id", userID)
+		if err == nil {
+			err = p.cfg.OnLogin(ctx, user, prof, tokens)
+		}
+		if err != nil {
+			p.fail(w, r, st, "login_rejected")
 			return
 		}
 	}

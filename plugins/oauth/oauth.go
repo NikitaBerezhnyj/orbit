@@ -2,6 +2,7 @@
 package oauth
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -21,6 +22,15 @@ type Profile map[string]any
 type Config struct {
 	RedirectURLs []string
 	Providers    []Provider
+	// OnLogin runs after a successful provider exchange, once the user exists and before the
+	// browser gets its one-time code. An error rejects the login. Orbit does not keep the tokens.
+	OnLogin func(ctx context.Context, user *orbit.User, profile Profile, tokens Tokens) error
+}
+
+// Tokens are the provider's tokens; RefreshToken is empty when the provider issued none.
+type Tokens struct {
+	AccessToken  string
+	RefreshToken string
 }
 
 // Provider is an OAuth 2.0 login provider. Use Custom for one without a built-in.
