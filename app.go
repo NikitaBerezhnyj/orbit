@@ -343,6 +343,7 @@ func (a *App) startAuth(ctx context.Context) error {
 	records.Storage = a.storage
 	a.hub = records.Hub
 	svc.OnSessionEnd = a.hub.CloseSession
+	svc.OnUserDelete = records.DeleteUser
 	records.Routes(a.mux)
 	a.serveOpenAPI(all)
 	return nil

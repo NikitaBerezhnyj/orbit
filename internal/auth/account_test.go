@@ -87,3 +87,23 @@ func TestChangePasswordPasswordless(t *testing.T) {
 		}
 	})
 }
+
+func TestDeleteAccountRemovesIdentities(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		e := newEnv(t, s)
+		reg := e.register("a@x.io", "correct horse")
+		id := str(reg["user"].(map[string]any), "id")
+		if err := s.Exec(ctx, `CREATE TABLE _orbit_oauth_identities (provider TEXT, subject TEXT, user_id TEXT)`); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Exec(ctx, `INSERT INTO _orbit_oauth_identities (provider, subject, user_id) VALUES ('p', 's', ?)`, id); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := e.do("DELETE", "/api/auth/me", str(reg, "access_token"), map[string]any{"password": "correct horse"}); code != 204 {
+			t.Fatalf("delete: %d %v", code, out)
+		}
+		if n, err := s.Count(ctx, "_orbit_oauth_identities", store.All()); err != nil || n != 0 {
+			t.Fatalf("identities left: %d %v", n, err)
+		}
+	})
+}

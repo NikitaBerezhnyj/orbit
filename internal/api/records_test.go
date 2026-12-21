@@ -71,6 +71,7 @@ func newEnvHooks(t *testing.T, s *store.Store, setup func(*Rules), setupHooks fu
 	records.Storage = files
 	records.Routes(mux)
 	svc.OnSessionEnd = records.Hub.CloseSession
+	svc.OnUserDelete = records.DeleteUser
 	return &env{t: t, handler: svc.Middleware(mux), files: files, svc: svc, records: records}
 }
 

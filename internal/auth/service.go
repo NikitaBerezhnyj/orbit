@@ -41,6 +41,9 @@ type Service struct {
 	AppURL string
 	// OnSessionEnd is called with the id of a session after logout or revocation.
 	OnSessionEnd func(session string)
+	// OnUserDelete runs inside the transaction that deletes a user (it may abort it by returning an error);
+	// the function it returns runs after the commit.
+	OnUserDelete func(r *http.Request, tx *store.Tx, user *store.Record) (after func(), err error)
 
 	now       func() time.Time
 	dummyHash string
@@ -84,6 +87,7 @@ func (a *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/refresh", a.refresh)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/auth/me", a.me)
+	mux.HandleFunc("DELETE /api/auth/me", a.deleteMe)
 	mux.HandleFunc("POST /api/realtime/ticket", a.issueTicket)
 	mux.HandleFunc("POST /api/auth/forgot-password", a.forgotPassword)
 	mux.HandleFunc("POST /api/auth/reset-password", a.resetPassword)

@@ -429,3 +429,20 @@ func rejectVerified(collection string, in map[string]any) error {
 	}
 	return nil
 }
+
+// DeleteUser runs the `users` delete hooks around the deletion of a user by the auth layer (see auth.Service.OnUserDelete).
+func (rc *Records) DeleteUser(r *http.Request, tx *store.Tx, user *store.Record) (func(), error) {
+	col := rc.collections["users"]
+	c := &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: rc.store, Storage: rc.Storage}
+	id := user.String("id")
+	watchers := rc.Hub.Visible(r.Context(), tx.Store, col.Name, id)
+	if err := rc.hooks.run(BeforeDelete, col.Name, c.inTx(tx), user); err != nil {
+		return nil, err
+	}
+	row := *user
+	return func() {
+		rc.deleteFiles(replacedKeys(col, row, nil)...)
+		rc.Hub.PublishDelete(watchers, col.Name, id)
+		rc.afterHooks(AfterDelete, col.Name, c, row)
+	}, nil
+}
