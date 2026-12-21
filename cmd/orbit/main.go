@@ -6,10 +6,18 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 )
 
 var version = "dev"
+
+func resolveVersion(v string, info *debug.BuildInfo) string {
+	if v == "dev" && info != nil && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return v
+}
 
 const usage = `usage: orbit <command>
 
@@ -60,7 +68,8 @@ func run(ctx context.Context, args []string) error {
 	case "transfer":
 		return runProject(ctx, ".", append([]string{"transfer"}, args[1:]...))
 	case "version":
-		fmt.Println(version)
+		info, _ := debug.ReadBuildInfo()
+		fmt.Println(resolveVersion(version, info))
 		return nil
 	default:
 		return fmt.Errorf("unknown command %q\n%s", args[0], usage)
