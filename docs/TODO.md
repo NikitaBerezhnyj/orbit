@@ -355,7 +355,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## docs: v0.5 documentation and release
 
-- [ ] docs: update the website and README for v0.5
+- [x] docs: update the website and README for v0.5
   - Do: an OAuth guide (how the flow works, why PKCE, state and the one-time code are used, redirect allowlist, linking rules, frontend example with `fetch`), a page per provider with where to create the app, the callback URL to register and the config (including Apple's key and GitHub's private emails), passwordless users, `app.Auth()`, `OnLogin`, configuration reference, OpenAPI additions, roadmap page from docs/ROADMAP.md. Update README. Every code sample is checked against the real API or `examples/blog`.
   - Done when: the site builds and no page says social login is missing.
   - Check: `npm --prefix website install && npm --prefix website run build`
