@@ -9,11 +9,12 @@ import (
 	"strings"
 )
 
-// Message is a plain text email.
+// Message is an email with a plain text part, an HTML part or both.
 type Message struct {
 	To      string
 	Subject string
 	Text    string
+	HTML    string
 }
 
 // Mailer delivers messages.
@@ -46,7 +47,14 @@ func (Log) Send(_ context.Context, m Message) error {
 	if err := m.validate(); err != nil {
 		return err
 	}
-	log.Printf("orbit: mail to %s\nSubject: %s\n\n%s", m.To, m.Subject, m.Text)
+	body := m.Text
+	if m.HTML != "" {
+		if body != "" {
+			body += "\n\n"
+		}
+		body += "[html]\n" + m.HTML
+	}
+	log.Printf("orbit: mail to %s\nSubject: %s\n\n%s", m.To, m.Subject, body)
 	return nil
 }
 

@@ -15,6 +15,7 @@ import (
 	"log"
 	"math/big"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	netmail "net/mail"
@@ -274,5 +275,140 @@ func TestLogWritesMessage(t *testing.T) {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("log missing %q: %s", want, buf.String())
 		}
+	}
+}
+
+func TestSMTPMultipartAlternative(t *testing.T) {
+	s := newServer(t, nil, false)
+	r, err := send(t, s, Message{To: "bob@example.com", Subject: "Hi", Text: "plain ü", HTML: "<p>html ü</p>"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := netmail.ReadMessage(strings.NewReader(r.data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	typ, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || typ != "multipart/alternative" {
+		t.Fatalf("content type %q, %v", typ, err)
+	}
+	mr := multipart.NewReader(msg.Body, params["boundary"])
+	var types, bodies []string
+	for {
+		p, err := mr.NextPart()
+		if err != nil {
+			break
+		}
+		b, _ := io.ReadAll(quotedprintable.NewReader(p))
+		types = append(types, p.Header.Get("Content-Type"))
+		bodies = append(bodies, strings.TrimSpace(string(b)))
+	}
+	if len(types) != 2 || !strings.HasPrefix(types[0], "text/plain") || !strings.HasPrefix(types[1], "text/html") {
+		t.Fatalf("parts = %v", types)
+	}
+	if bodies[0] != "plain ü" || bodies[1] != "<p>html ü</p>" {
+		t.Errorf("bodies = %q", bodies)
+	}
+}
+
+func TestSMTPHTMLOnly(t *testing.T) {
+	s := newServer(t, nil, false)
+	r, err := send(t, s, Message{To: "bob@example.com", Subject: "Hi", HTML: "<p>only</p>"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := netmail.ReadMessage(strings.NewReader(r.data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ct := msg.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Fatalf("content type %q", ct)
+	}
+	body, _ := io.ReadAll(quotedprintable.NewReader(msg.Body))
+	if strings.TrimSpace(string(body)) != "<p>only</p>" {
+		t.Errorf("body = %q", body)
+	}
+}
+
+func TestLogWritesHTML(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(io.Discard)
+	if err := (Log{}).Send(context.Background(), Message{To: "bob@example.com", Subject: "Hi", Text: "plain-part", HTML: "<b>html-part</b>"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"plain-part", "<b>html-part</b>"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log missing %q: %s", want, buf.String())
+		}
+	}
+}
+
+func TestTemplates(t *testing.T) {
+	d := Data{Email: `a<b>&@x.io`, Link: "http://app/x?t=1&u=2", Token: "tok", Expires: "24 hours"}
+	for _, k := range []Kind{Verify, Reset, ChangeEmail} {
+		m, err := Templates(nil).Render(k, "a@x.io", d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.HTML != "" || m.Subject == "" || !strings.Contains(m.Text, d.Link) || !strings.Contains(m.Text, "24 hours") {
+			t.Errorf("%s default = %+v", k, m)
+		}
+
+		ts, err := NewTemplates(map[Kind]Template{k: {
+			Subject: "Hi {{.Email}}",
+			Text:    "{{.Email}} {{.Link}} {{.Token}} {{.Expires}}",
+			HTML:    `<a href="{{.Link}}">{{.Email}}</a>`,
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err = ts.Render(k, "a@x.io", d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Subject != "Hi a<b>&@x.io" || m.Text != "a<b>&@x.io http://app/x?t=1&u=2 tok 24 hours" {
+			t.Errorf("%s custom text = %+v", k, m)
+		}
+		if !strings.Contains(m.HTML, "a&lt;b&gt;&amp;@x.io") || strings.Contains(m.HTML, "<b>") {
+			t.Errorf("%s html not escaped: %s", k, m.HTML)
+		}
+		for other := range defaultTemplates {
+			if other == k {
+				continue
+			}
+			if o, _ := ts.Render(other, "a@x.io", d); o.HTML != "" || o.Subject == m.Subject {
+				t.Errorf("%s leaked into %s", k, other)
+			}
+		}
+	}
+}
+
+func TestTemplateHTMLOnly(t *testing.T) {
+	ts, err := NewTemplates(map[Kind]Template{Verify: {HTML: "<p>{{.Link}}</p>"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := ts.Render(Verify, "a@x.io", Data{Link: "L"})
+	if m.Text != "" || m.HTML != "<p>L</p>" || m.Subject != "Verify your email" {
+		t.Errorf("%+v", m)
+	}
+}
+
+func TestBrokenTemplates(t *testing.T) {
+	for _, tc := range []Template{{Subject: "{{.Email"}, {Text: "{{if}}"}, {HTML: "<p>{{.Email</p>"}} {
+		if _, err := NewTemplates(map[Kind]Template{Reset: tc}); err == nil {
+			t.Errorf("%+v parsed", tc)
+		}
+	}
+	if _, err := NewTemplates(map[Kind]Template{"nope": {Text: "x"}}); err == nil {
+		t.Error("unknown kind accepted")
+	}
+	ts, err := NewTemplates(map[Kind]Template{Reset: {Text: "{{.Missing}}"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ts.Render(Reset, "a@x.io", Data{}); err == nil {
+		t.Error("execution error not reported")
 	}
 }
