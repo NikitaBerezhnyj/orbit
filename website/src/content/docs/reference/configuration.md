@@ -20,10 +20,11 @@ sidebar:
 | `SMTP_USER`   | none                     | SMTP user, optional |
 | `SMTP_PASS`   | none                     | SMTP password, optional |
 | `SMTP_FROM`   | none                     | sender address of outgoing mail |
+| `CORS_ORIGINS` | none                    | comma-separated origins allowed by [CORS](/orbit/guides/cors/), `*` allows any; unset leaves CORS off |
 | `TRUST_PROXY` | `false`                  | `true` takes the client IP from `X-Forwarded-For` for [rate limiting](/orbit/guides/rate-limiting/); enable only behind a proxy that overwrites the header |
 
 `orbit.New()` returns an error when `JWT_SECRET` is missing or shorter than 32 characters, and the server refuses to start when `DB_URL` is not one of the accepted forms.
 
 `orbit init` generates a random `JWT_SECRET` into `.env` and writes `.env.example` with placeholder values. Commit `.env.example`, never `.env`. Changing `JWT_SECRET` invalidates all access tokens.
 
-`GET /health` answers 200 and can be used for health checks.
+`GET /health` answers 200 while the process runs (liveness). `GET /ready` answers 200 when the database answers a ping within 2 seconds and 503 otherwise (readiness). See [Deployment](/orbit/guides/deployment/).

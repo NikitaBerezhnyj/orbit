@@ -16,7 +16,7 @@ User documentation lives on the website: https://nikitaberezhnyj.github.io/orbit
 - Rules that return filters, applied to every query, so access control lives in one place ([ADR 0002](docs/adr/0002-rules-return-filters.md)).
 - Hooks before and after create, update and delete.
 - Email and password auth with JWT access tokens, rotating refresh tokens and typed roles.
-- Password reset and email verification through a replaceable mailer, plus rate limiting on auth endpoints.
+- Password reset and email verification through a replaceable mailer, plus rate limit groups, optional CORS, account management (change password and email, delete account) and `/health` and `/ready` probes.
 - SQLite and PostgreSQL behind one `DB_URL` setting, with relations backed by foreign keys.
 - Relations with `expand` and filters across relations, roles with permissions, and typed records over Go structs.
 - Typed routes, a generated OpenAPI specification with Swagger UI, and `orbit transfer` to move data between SQLite and PostgreSQL.
@@ -25,6 +25,10 @@ User documentation lives on the website: https://nikitaberezhnyj.github.io/orbit
 - Realtime subscriptions over SSE that respect read rules.
 - Migrations from code; destructive changes need confirmation.
 - Dev mode that rebuilds and restarts your project when files change.
+
+## Compatibility
+
+Orbit follows semantic versioning. The public API is package `orbit` and the packages under `plugins/`; `internal/` is not covered. While the version is 0.x the API may still change between minor versions.
 
 ## Technologies Used
 

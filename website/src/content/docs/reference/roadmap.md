@@ -23,14 +23,24 @@ Compile-time plugins, file fields with local disk and S3 storage, `Upload` and `
 
 Social login as a plugin, for Google, GitHub, Microsoft, GitLab, Discord and Apple, with a generic provider for others. Users linked by verified email, one-time code and PKCE handoff to the frontend, `OnLogin`, and `app.Auth()` for plugins. See [OAuth login](/orbit/guides/oauth/) and the [provider pages](/orbit/providers/google/).
 
+## v0.6: hardening
+
+CORS, rate limit groups, a correct client IP behind proxies, server timeouts, account management (change password, change email, delete account), a `/ready` probe, CI checks (race detector, staticcheck, govulncheck) and a compatibility note. A public API audit follows the release. See [CORS](/orbit/guides/cors/), [Rate limiting](/orbit/guides/rate-limiting/), [Authentication](/orbit/guides/auth/#account-management) and [Deployment](/orbit/guides/deployment/).
+
 ## v1.0: stability
 
 - Hot reload that keeps the database connection warm, or faster incremental rebuilds, if restart time hurts.
-- Reverse relations in `expand`.
-- Frozen public API, a documented compatibility promise and a migration guide from 0.x.
+- Freeze the public API after the v0.6 audit and state the compatibility promise (a short note, no migration guide).
 - Generated client SDKs, TypeScript first, from the OpenAPI spec.
-- When there is demand: WebSocket as a plugin, several files per field, a sweeper for orphaned files, presigned S3 URLs and a ticket-less browser flow for realtime.
 - Dynamic plugins only if compile-time plugins prove too limiting.
+
+## When there is demand
+
+- WebSocket as a plugin, for clients that stream data to the server.
+- Several files per field, a sweeper for orphaned files, presigned S3 URLs and a ticket-less browser flow for realtime.
+- Reverse relations in `expand`.
+- A gRPC plugin for service-to-service calls, if the public plugin API proves sufficient.
+- CORS groups with different policies per route pattern.
 
 ## Not planned
 
