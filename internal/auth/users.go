@@ -19,7 +19,7 @@ var builtinFields = []string{"email", "password", "role_id", "verified"}
 func Users(extra schema.Fields) (*schema.Collection, error) {
 	fields := schema.Fields{
 		"email":    schema.String().Required().Unique(),
-		"password": schema.Password().Required(),
+		"password": schema.Password(),
 		"role_id":  schema.Relation(RolesTable).Required(),
 		"verified": schema.Bool().Default(false),
 	}

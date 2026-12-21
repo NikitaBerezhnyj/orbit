@@ -282,3 +282,86 @@ func TestRegisterAcceptsCustomUserFields(t *testing.T) {
 		}
 	})
 }
+
+func TestPluginAPI(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		e := newEnv(t, s)
+		u, err := e.svc.CreateUser(ctx, map[string]any{"email": " Ann@X.io "})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Email != "ann@x.io" || u.Role != "user" || u.Verified {
+			t.Fatalf("created %+v", u)
+		}
+		for _, bad := range []map[string]any{
+			{"email": "a@x.io", "role_id": "admin"},
+			{"email": "a@x.io", "password": "secret-pass"},
+			{"email": "a@x.io", "verified": true},
+			{"email": "a@x.io", "nope": 1},
+			{"email": "bad"},
+		} {
+			if _, err := e.svc.CreateUser(ctx, bad); err == nil {
+				t.Fatalf("accepted %v", bad)
+			}
+		}
+		if _, err := e.svc.CreateUser(ctx, map[string]any{"email": "ann@x.io"}); err == nil {
+			t.Fatal("duplicate email accepted")
+		}
+
+		found, err := e.svc.FindUser(ctx, "email", "ANN@x.io")
+		if err != nil || found.ID != u.ID {
+			t.Fatalf("find by email: %v %v", found, err)
+		}
+		if f, err := e.svc.FindUser(ctx, "id", u.ID); err != nil || f.Email != "ann@x.io" {
+			t.Fatalf("find by id: %v %v", f, err)
+		}
+		if _, err := e.svc.FindUser(ctx, "email", "none@x.io"); err != ErrUserNotFound {
+			t.Fatalf("missing: %v", err)
+		}
+		if _, err := e.svc.FindUser(ctx, "password", "x"); err == nil {
+			t.Fatal("lookup by password allowed")
+		}
+
+		if err := e.svc.MarkVerified(ctx, u.ID); err != nil {
+			t.Fatal(err)
+		}
+		if f, _ := e.svc.FindUser(ctx, "id", u.ID); !f.Verified {
+			t.Fatal("not verified")
+		}
+		if err := e.svc.MarkVerified(ctx, "missing"); err != ErrUserNotFound {
+			t.Fatalf("verify missing: %v", err)
+		}
+
+		if _, err := e.svc.IssueSession(ctx, "missing"); err != ErrUserNotFound {
+			t.Fatalf("session for missing user: %v", err)
+		}
+		tok, err := e.svc.IssueSession(ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, _ := e.do("GET", "/whoami", tok.Access, nil); code != 200 {
+			t.Fatalf("whoami %d", code)
+		}
+		code, body := e.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": tok.Refresh})
+		if code != 200 {
+			t.Fatalf("refresh: %d", code)
+		}
+		next := body["refresh_token"].(string)
+		if code, _ := e.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": tok.Refresh}); code != 401 {
+			t.Fatalf("reuse: %d", code)
+		}
+		if code, _ := e.do("POST", "/api/auth/refresh", "", map[string]any{"refresh_token": next}); code != 401 {
+			t.Fatalf("session survived reuse: %d", code)
+		}
+	})
+}
+
+func TestPluginAPIUndeclaredDefaultRole(t *testing.T) {
+	storetest.Each(t, func(t *testing.T, s *store.Store) {
+		e := newEnv(t, s)
+		e.svc.Default = "ghost"
+		if _, err := e.svc.CreateUser(ctx, map[string]any{"email": "a@x.io"}); err == nil {
+			t.Fatal("user created with an undeclared role")
+		}
+	})
+}
