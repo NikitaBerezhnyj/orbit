@@ -7,9 +7,9 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strings"
 	"os/signal"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -29,26 +29,27 @@ type App struct {
 	cfg config
 	mux *http.ServeMux
 
-	collections []*schema.Collection
-	roles       auth.Roles
-	permissions []Permission
-	userFields  Fields
-	rules       *api.Rules
-	hooks       *api.Hooks
-	typed       []func(map[string]*schema.Collection) error
-	routes      []openapi.Route
-	openAPI     *bool
-	routeErrs   []error
-	store       *store.Store
-	storage     Storage
-	auth        *auth.Service
-	grants      auth.Grants
-	hub         *realtime.Hub
-	mailer      Mailer
-	rateGroups  map[string]*ratelimit.Group
-	cors        *cors.Policy
-	plugins     []Plugin
-	pluginsDone bool
+	collections   []*schema.Collection
+	roles         auth.Roles
+	permissions   []Permission
+	userFields    Fields
+	rules         *api.Rules
+	hooks         *api.Hooks
+	typed         []func(map[string]*schema.Collection) error
+	routes        []openapi.Route
+	openAPI       *bool
+	routeErrs     []error
+	store         *store.Store
+	storage       Storage
+	auth          *auth.Service
+	grants        auth.Grants
+	hub           *realtime.Hub
+	mailer        Mailer
+	rateGroups    map[string]*ratelimit.Group
+	cors          *cors.Policy
+	plugins       []Plugin
+	pluginsDone   bool
+	pluginsLocked bool
 }
 
 // New builds an App from .env and the environment.

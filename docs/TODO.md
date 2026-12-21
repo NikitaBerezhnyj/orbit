@@ -442,7 +442,7 @@ Result of the public API audit (decided with the owner, see docs/PROGRESS.md). E
   - Do: `String`, `Int`, `Float`, `Bool`, `Time`, `Password`, `Relation`, `File`, `Allow`, `Deny`, `Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte`, `In`, `And`, `Or` become functions with a one-line doc comment each, so `go doc` shows them as functions and they cannot be reassigned. `ErrFileNotFound` and `ErrUserNotFound` stay variables.
   - Done when: `go doc orbit` lists them under `func`, and nothing else changed for callers.
   - Check: `go build ./... && go vet ./... && go test ./...`
-- [ ] fix: make App.Use after start fail loudly and document Auth
+- [x] fix: make App.Use after start fail loudly and document Auth
   - Do: `App.Use` after the app has started panics like `Collection` does (today it is silently ignored). The doc comment of `App.Auth` says its methods work only after `Start` (not inside `Install`) and return an error before that.
   - Done when: a test covers the panic and `Auth()` before `Start`.
   - Check: `go test ./...`
