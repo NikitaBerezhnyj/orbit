@@ -203,3 +203,28 @@ func TestRateLimitCustomGroup(t *testing.T) {
 		t.Fatal("custom group must limit its pattern")
 	}
 }
+
+func TestReady(t *testing.T) {
+	app, err := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret, Env: "development"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Roles(Role("user"))
+	app.DefaultRole(Role("user"))
+	stop, err := app.Start(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() (int, string) {
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/ready", nil))
+		return rec.Code, strings.TrimSpace(rec.Body.String())
+	}
+	if code, body := get(); code != http.StatusOK || body != `{"status":"ok"}` {
+		t.Fatalf("working store: %d %s", code, body)
+	}
+	stop()
+	if code, body := get(); code != http.StatusServiceUnavailable || body != `{"status":"unavailable"}` {
+		t.Fatalf("closed store: %d %s", code, body)
+	}
+}

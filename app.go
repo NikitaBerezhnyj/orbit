@@ -71,7 +71,20 @@ func newApp(cfg config) (*App, error) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"status":"ok"}`)
 	})
+	a.mux.HandleFunc("GET /ready", a.ready)
 	return a, nil
+}
+
+func (a *App) ready(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	w.Header().Set("Content-Type", "application/json")
+	if a.store == nil || a.store.Ping(ctx) != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		fmt.Fprint(w, `{"status":"unavailable"}`)
+		return
+	}
+	fmt.Fprint(w, `{"status":"ok"}`)
 }
 
 // Collection declares a collection. It panics on an invalid or duplicate
@@ -261,6 +274,8 @@ func (a *App) serve() error {
 		Addr:              ":" + a.cfg.Port,
 		Handler:           a.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       5 * time.Minute,
+		IdleTimeout:       2 * time.Minute,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

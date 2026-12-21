@@ -38,6 +38,8 @@ func (s *Store) SetPaths(r PathResolver) { s.paths = r }
 
 func (s *Store) Close() error { return s.root.Close() }
 
+func (s *Store) Ping(ctx context.Context) error { return s.root.PingContext(ctx) }
+
 // Raw returns the underlying connection pool for raw SQL.
 func (s *Store) Raw() *sql.DB { return s.root }
 
