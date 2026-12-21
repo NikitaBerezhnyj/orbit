@@ -128,12 +128,7 @@ func (p *Plugin) Install(app *orbit.App) error {
 		p.providers[c.Name] = c
 	}
 	p.app = app
-	app.HandleFunc("GET /api/auth/oauth/{provider}", p.start)
-	app.HandleFunc("GET /api/auth/oauth/{provider}/callback", p.callback)
-	app.HandleFunc("POST /api/auth/oauth/{provider}/callback", p.callback)
-	app.HandleFunc("POST /api/auth/oauth/exchange", p.exchangeCode)
-	app.HandleFunc("GET /api/auth/oauth/identities", p.listIdentities)
-	app.HandleFunc("DELETE /api/auth/oauth/identities/{provider}", p.unlink)
+	p.register(app)
 	return nil
 }
 
