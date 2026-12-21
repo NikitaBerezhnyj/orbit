@@ -27,6 +27,7 @@ type fakeProvider struct {
 	tokenStatus    int
 	userinfoStatus int
 	profile        map[string]any
+	idToken        string
 }
 
 func newFakeProvider(t *testing.T) *fakeProvider {
@@ -40,7 +41,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 			http.Error(w, "bad", f.tokenStatus)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"access_token": "provider-access", "refresh_token": "provider-refresh", "token_type": "bearer"})
+		json.NewEncoder(w).Encode(map[string]any{"access_token": "provider-access", "refresh_token": "provider-refresh", "token_type": "bearer", "id_token": f.idToken})
 	})
 	mux.HandleFunc("GET /userinfo", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer provider-access" || f.userinfoStatus != 200 {

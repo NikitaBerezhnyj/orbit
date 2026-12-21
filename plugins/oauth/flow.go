@@ -78,6 +78,9 @@ func (p *Plugin) start(w http.ResponseWriter, r *http.Request) {
 		q.Set("scope", strings.Join(prov.Scopes, " "))
 	}
 	q.Set("state", state)
+	if prov.Issuer != "" {
+		q.Set("nonce", st.Nonce)
+	}
 	q.Set("code_challenge", base64.RawURLEncoding.EncodeToString(sum[:]))
 	q.Set("code_challenge_method", "S256")
 	u.RawQuery = q.Encode()
@@ -122,7 +125,7 @@ func (p *Plugin) callback(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, r, st, "exchange_failed")
 		return
 	}
-	profile, err := p.profile(r.Context(), prov, tokens.AccessToken)
+	profile, err := p.profile(r.Context(), prov, tokens, st.Nonce)
 	if err != nil {
 		p.fail(w, r, st, "profile_failed")
 		return
@@ -156,6 +159,7 @@ func (p *Plugin) exchange(ctx context.Context, prov Custom, code, verifier strin
 	var out struct {
 		AccessToken  string `json:"access_token"`
 		RefreshToken string `json:"refresh_token"`
+		IDToken      string `json:"id_token"`
 	}
 	if err := p.doJSON(req, &out); err != nil {
 		return Tokens{}, err
@@ -163,10 +167,14 @@ func (p *Plugin) exchange(ctx context.Context, prov Custom, code, verifier strin
 	if out.AccessToken == "" {
 		return Tokens{}, errors.New("no access token")
 	}
-	return Tokens{AccessToken: out.AccessToken, RefreshToken: out.RefreshToken}, nil
+	return Tokens{AccessToken: out.AccessToken, RefreshToken: out.RefreshToken, idToken: out.IDToken}, nil
 }
 
-func (p *Plugin) profile(ctx context.Context, prov Custom, token string) (Profile, error) {
+func (p *Plugin) profile(ctx context.Context, prov Custom, tokens Tokens, nonce string) (Profile, error) {
+	if prov.Issuer != "" {
+		return p.verifyIDToken(ctx, prov, tokens.idToken, nonce)
+	}
+	token := tokens.AccessToken
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, prov.UserInfoURL, nil)
 	if err != nil {
 		return nil, err

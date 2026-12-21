@@ -31,6 +31,7 @@ type Config struct {
 type Tokens struct {
 	AccessToken  string
 	RefreshToken string
+	idToken      string
 }
 
 // Provider is an OAuth 2.0 login provider. Use Custom for one without a built-in.
@@ -47,8 +48,11 @@ type Custom struct {
 	AuthURL      string
 	TokenURL     string
 	UserInfoURL  string
-	Scopes       []string
-	Map          func(Profile) map[string]any
+	// Issuer makes this an OpenID Connect provider: the profile is read from the verified ID token
+	// instead of UserInfoURL, and the signing keys come from the issuer's discovery document.
+	Issuer string
+	Scopes []string
+	Map    func(Profile) map[string]any
 }
 
 func (c Custom) spec() Custom { return c }
@@ -59,6 +63,7 @@ type Plugin struct {
 	app       *orbit.App
 	providers map[string]Custom
 	client    *http.Client
+	keySets   map[string]*keySet
 	now       func() time.Time
 
 	mu    sync.Mutex
@@ -97,9 +102,14 @@ func (p *Plugin) Install(app *orbit.App) error {
 		if c.ClientID == "" || c.ClientSecret == "" {
 			return fmt.Errorf("oauth: provider %q needs ClientID and ClientSecret", c.Name)
 		}
-		for _, u := range []string{c.AuthURL, c.TokenURL, c.UserInfoURL} {
+		urls := []string{c.AuthURL, c.TokenURL, c.UserInfoURL}
+		what := "AuthURL, TokenURL and UserInfoURL (or Issuer)"
+		if c.Issuer != "" {
+			urls, what = []string{c.AuthURL, c.TokenURL, c.Issuer}, "AuthURL, TokenURL and Issuer"
+		}
+		for _, u := range urls {
 			if !absoluteURL(u) {
-				return fmt.Errorf("oauth: provider %q needs absolute AuthURL, TokenURL and UserInfoURL", c.Name)
+				return fmt.Errorf("oauth: provider %q needs absolute %s", c.Name, what)
 			}
 		}
 		p.providers[c.Name] = c

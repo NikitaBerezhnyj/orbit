@@ -318,7 +318,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `Config.OnLogin(ctx, user, profile, tokens)` called after a successful exchange with the provider's access token (and refresh token when issued) so custom code can call the provider API; an error from it fails the login. The start, callback and exchange endpoints use the existing auth rate limiter.
   - Done when: tests cover the hook receiving the profile and provider tokens, an error from the hook rejecting the login, and the limiter answering 429.
   - Check: `go test ./...`
-- [ ] feat: verify OpenID Connect ID tokens
+- [x] feat: verify OpenID Connect ID tokens
   - Do: a provider with `Issuer` instead of `UserInfoURL` reads the profile from the ID token: signature checked against the provider's JWKS (fetched from discovery, cached, refreshed once on an unknown `kid`), only RS256 and ES256 accepted (never `none` or HS*), `iss`, `aud`, `exp` and the `nonce` of the state checked, `email_verified` honoured. Write it with `golang-jwt/jwt/v5` and `net/http`, no new dependency.
   - Done when: tests cover a valid token, a wrong signature, wrong issuer, audience, expiry and nonce, `alg: none`, an unknown `kid` refreshing the keys once, and a key rotation.
   - Check: `go test ./plugins/...`
