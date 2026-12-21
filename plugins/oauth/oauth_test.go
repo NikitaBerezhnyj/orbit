@@ -76,7 +76,7 @@ func setup(t *testing.T, dbURL, appURL string, opts ...func(*orbit.App)) *env {
 	}
 	app.Roles("user")
 	app.DefaultRole("user")
-	app.RateLimit(0, 0)
+	app.RateLimit(orbit.RateLimitAuth, 0, 0)
 	for _, o := range opts {
 		o(app)
 	}

@@ -146,7 +146,7 @@ func TestRateLimitOnAuthRoutes(t *testing.T) {
 	}
 
 	app := newTestApp()
-	app.RateLimit(2, time.Hour)
+	app.RateLimit(RateLimitAuth, 2, time.Hour)
 	if status(app, "/api/auth/ping") != 200 || status(app, "/api/auth/ping") != 200 || status(app, "/api/auth/ping") != 429 {
 		t.Fatal("third auth request should be limited")
 	}
@@ -155,7 +155,7 @@ func TestRateLimitOnAuthRoutes(t *testing.T) {
 	}
 
 	off := newTestApp()
-	off.RateLimit(0, time.Minute)
+	off.RateLimit(RateLimitAuth, 0, time.Minute)
 	for i := 0; i < 20; i++ {
 		if status(off, "/api/auth/ping") != 200 {
 			t.Fatal("n <= 0 must disable the limit")
@@ -168,5 +168,38 @@ func TestRateLimitOnAuthRoutes(t *testing.T) {
 	}
 	if status(def, "/api/auth/ping") != 429 {
 		t.Fatal("default is 10 per minute")
+	}
+}
+
+func TestRateLimitGroupDeclarations(t *testing.T) {
+	app, _ := newApp(config{Port: "0", JWTSecret: testSecret})
+	for name, f := range map[string]func(){
+		"custom group without patterns": func() { app.RateLimit("uploads", 5, time.Minute) },
+		"auth group with patterns":      func() { app.RateLimit(RateLimitAuth, 5, time.Minute, "/x") },
+		"invalid pattern":               func() { app.RateLimit("x", 5, time.Minute, "bad pattern {") },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Fatalf("%s must panic", name)
+				}
+			}()
+			f()
+		}()
+	}
+}
+
+func TestRateLimitCustomGroup(t *testing.T) {
+	app, _ := newApp(config{Port: "0", JWTSecret: testSecret})
+	app.HandleFunc("POST /api/up", func(http.ResponseWriter, *http.Request) {})
+	app.RateLimit("uploads", 1, time.Hour, "POST /api/up")
+	h := app.Handler()
+	do := func() int {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("POST", "/api/up", nil))
+		return w.Code
+	}
+	if do() != 200 || do() != 429 {
+		t.Fatal("custom group must limit its pattern")
 	}
 }

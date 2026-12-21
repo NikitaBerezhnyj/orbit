@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -43,8 +44,7 @@ type App struct {
 	auth        *auth.Service
 	hub         *realtime.Hub
 	mailer      Mailer
-	rateN       int
-	rateEvery   time.Duration
+	rateGroups  map[string]*ratelimit.Group
 	cors        *cors.Policy
 	plugins     []Plugin
 	pluginsDone bool
@@ -66,7 +66,7 @@ func newApp(cfg config) (*App, error) {
 	if cfg.StoragePath == "" {
 		cfg.StoragePath = defaultStoragePath
 	}
-	a := &App{cfg: cfg, mux: http.NewServeMux(), rules: api.NewRules(), hooks: api.NewHooks(), rateN: 10, rateEvery: time.Minute, storage: storage.NewLocal(cfg.StoragePath)}
+	a := &App{cfg: cfg, mux: http.NewServeMux(), rules: api.NewRules(), hooks: api.NewHooks(), rateGroups: map[string]*ratelimit.Group{RateLimitAuth: ratelimit.NewGroup(10, time.Minute, "/api/auth/")}, storage: storage.NewLocal(cfg.StoragePath)}
 	a.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"status":"ok"}`)
@@ -137,10 +137,25 @@ func (a *App) HandleFunc(pattern string, h http.HandlerFunc, doc ...Doc) {
 	a.Handle(pattern, h, doc...)
 }
 
-// RateLimit sets how many requests per period a client IP may make to each
-// /api/auth/* route (default 10 per minute). n <= 0 disables the limit.
-func (a *App) RateLimit(n int, per time.Duration) {
-	a.rateN, a.rateEvery = n, per
+// RateLimitAuth is the built-in rate limit group for /api/auth/ (default 10 per minute).
+const RateLimitAuth = "auth"
+
+// RateLimit declares a group: n requests per period for each client IP among the
+// requests matching the net/http patterns. A request counts once in every group it
+// matches. n <= 0 disables the group. RateLimitAuth takes no patterns; any other
+// group needs at least one. It panics on an invalid declaration.
+func (a *App) RateLimit(group string, n int, per time.Duration, patterns ...string) {
+	switch {
+	case group == RateLimitAuth && len(patterns) > 0:
+		panic(`orbit: rate limit group "auth" has fixed patterns`)
+	case group == "":
+		panic("orbit: rate limit group needs a name")
+	case group != RateLimitAuth && len(patterns) == 0:
+		panic(fmt.Sprintf("orbit: rate limit group %q needs at least one pattern", group))
+	case group == RateLimitAuth:
+		patterns = []string{"/api/auth/"}
+	}
+	a.rateGroups[group] = ratelimit.NewGroup(n, per, patterns...)
 }
 
 // CORSConfig is the CORS policy of the whole app. Origins may contain "*";
@@ -168,9 +183,16 @@ func (a *App) Handler() http.Handler {
 	if a.auth != nil {
 		h = a.auth.Middleware(h)
 	}
-	if a.rateN > 0 && a.rateEvery > 0 {
-		h = ratelimit.New(a.rateN, a.rateEvery, a.cfg.TrustProxy).Middleware("/api/auth/", h)
+	names := make([]string, 0, len(a.rateGroups))
+	for name := range a.rateGroups {
+		names = append(names, name)
 	}
+	slices.Sort(names)
+	groups := make([]*ratelimit.Group, len(names))
+	for i, name := range names {
+		groups[i] = a.rateGroups[name]
+	}
+	h = ratelimit.New(a.cfg.TrustProxy, groups...).Middleware(h)
 	return logRequests(a.corsPolicy().Middleware(h))
 }
 

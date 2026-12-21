@@ -373,11 +373,11 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: rate limit groups
 
-- [ ] feat: replace the auth-only rate limit with named groups
+- [x] feat: replace the auth-only rate limit with named groups
   - Do: `internal/ratelimit` keeps one limiter per group, keyed by client IP and group. A group matches requests with a private `http.ServeMux` built from its patterns, so the syntax is the `net/http` one; a request is counted once per matching group. Package `orbit` gets `app.RateLimit(group string, n int, per time.Duration, patterns ...string)` and `const RateLimitAuth = "auth"`: the auth group exists by default with `/api/auth/` and 10 per minute and takes no patterns; any other group without patterns panics like other invalid declarations. `n <= 0` disables a group. Remove the old `RateLimit(n, per)` form and update its callers, tests and docs.
   - Done when: tests with a fake clock cover the default auth limit, changing and disabling it, a custom group with a method pattern and a subtree pattern, one bucket for different ids in a path, a request matching two groups, a pattern-less custom group panicking, and 429 with `Retry-After`.
   - Check: `go test ./internal/ratelimit/... ./...`
-- [ ] fix: take the last `X-Forwarded-For` address behind a trusted proxy
+- [x] fix: take the last `X-Forwarded-For` address behind a trusted proxy
   - Do: with `TRUST_PROXY=true` use the last entry of `X-Forwarded-For` instead of the first; fall back to the connection address when the header is empty.
   - Done when: a test sends a forged first entry plus a proxy-added last entry and the limiter keys on the last one.
   - Check: `go test ./internal/ratelimit/...`

@@ -1,4 +1,4 @@
-// Package ratelimit is an in-memory token bucket limiter keyed by client IP and route.
+// Package ratelimit is an in-memory token bucket limiter keyed by client IP and group.
 package ratelimit
 
 import (
@@ -16,26 +16,47 @@ type bucket struct {
 	last   time.Time
 }
 
-// Limiter allows n requests per period for each client IP and path.
-type Limiter struct {
-	n          float64
-	per        time.Duration
-	trustProxy bool
-	now        func() time.Time
+// Group allows n requests per period for each client IP among the requests matching its patterns.
+type Group struct {
+	n       float64
+	per     time.Duration
+	matcher *http.ServeMux
+	now     func() time.Time
 
 	mu        sync.Mutex
 	buckets   map[string]*bucket
 	lastSweep time.Time
 }
 
-// New returns a Limiter. With trustProxy the client IP is the first
-// X-Forwarded-For address, otherwise the connection address.
-func New(n int, per time.Duration, trustProxy bool) *Limiter {
-	return &Limiter{n: float64(n), per: per, trustProxy: trustProxy, now: time.Now, buckets: map[string]*bucket{}}
+// NewGroup returns a Group for net/http patterns. It panics on an invalid pattern, like http.ServeMux.
+func NewGroup(n int, per time.Duration, patterns ...string) *Group {
+	m := http.NewServeMux()
+	for _, p := range patterns {
+		m.HandleFunc(p, func(http.ResponseWriter, *http.Request) {})
+	}
+	return &Group{n: float64(n), per: per, matcher: m, now: time.Now, buckets: map[string]*bucket{}}
+}
+
+func (g *Group) enabled() bool { return g.n > 0 && g.per > 0 }
+
+func (g *Group) matches(r *http.Request) bool {
+	_, pattern := g.matcher.Handler(r)
+	return pattern != ""
+}
+
+// Limiter applies groups to requests. With trustProxy the client IP is the last
+// X-Forwarded-For address (added by the nearest proxy), otherwise the connection address.
+type Limiter struct {
+	groups     []*Group
+	trustProxy bool
+}
+
+func New(trustProxy bool, groups ...*Group) *Limiter {
+	return &Limiter{groups: groups, trustProxy: trustProxy}
 }
 
 // Allow takes a token for key. When none is left it returns the time until one is.
-func (l *Limiter) Allow(key string) (bool, time.Duration) {
+func (l *Group) Allow(key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -55,7 +76,7 @@ func (l *Limiter) Allow(key string) (bool, time.Duration) {
 }
 
 // sweep drops buckets idle for a full period: they have refilled completely, so a fresh one is equivalent.
-func (l *Limiter) sweep(now time.Time) {
+func (l *Group) sweep(now time.Time) {
 	if now.Sub(l.lastSweep) < l.per {
 		return
 	}
@@ -67,20 +88,24 @@ func (l *Limiter) sweep(now time.Time) {
 	}
 }
 
-// Middleware limits requests whose path starts with prefix and answers 429 with Retry-After.
-func (l *Limiter) Middleware(prefix string, next http.Handler) http.Handler {
+// Middleware counts a request once in every enabled group it matches and answers 429 with Retry-After when one is exhausted.
+func (l *Limiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, prefix) {
-			next.ServeHTTP(w, r)
-			return
-		}
-		ok, wait := l.Allow(l.clientIP(r) + " " + r.URL.Path)
-		if !ok {
-			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusTooManyRequests)
-			w.Write([]byte(`{"error":"too many requests"}`))
-			return
+		ip := ""
+		for _, g := range l.groups {
+			if !g.enabled() || !g.matches(r) {
+				continue
+			}
+			if ip == "" {
+				ip = l.clientIP(r)
+			}
+			if ok, wait := g.Allow(ip); !ok {
+				w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusTooManyRequests)
+				w.Write([]byte(`{"error":"too many requests"}`))
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -88,8 +113,9 @@ func (l *Limiter) Middleware(prefix string, next http.Handler) http.Handler {
 
 func (l *Limiter) clientIP(r *http.Request) string {
 	if l.trustProxy {
-		if first, _, _ := strings.Cut(r.Header.Get("X-Forwarded-For"), ","); strings.TrimSpace(first) != "" {
-			return strings.TrimSpace(first)
+		xff := r.Header.Get("X-Forwarded-For")
+		if last := strings.TrimSpace(xff[strings.LastIndexByte(xff, ',')+1:]); last != "" {
+			return last
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)

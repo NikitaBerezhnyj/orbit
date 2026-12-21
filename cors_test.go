@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func corsApp(t *testing.T, cfg config) *App {
@@ -71,7 +72,7 @@ func TestCORSWildcard(t *testing.T) {
 
 func TestCORSPreflightBeforeAuthAndRateLimit(t *testing.T) {
 	app := corsApp(t, config{CORSOrigins: []string{"https://a.example"}})
-	app.RateLimit(1, 60_000_000_000)
+	app.RateLimit(RateLimitAuth, 1, time.Minute)
 	stop, err := app.Start(context.Background())
 	if err != nil {
 		t.Fatal(err)

@@ -120,7 +120,7 @@ func setupApple(t *testing.T, dbURL string) *appleEnv {
 	}
 	app.Roles("user")
 	app.DefaultRole("user")
-	app.RateLimit(0, 0)
+	app.RateLimit(orbit.RateLimitAuth, 0, 0)
 	app.UserFields(orbit.Fields{"name": orbit.String()})
 	prov.Map = func(p Profile) map[string]any {
 		n, _ := p["name"].(string)
