@@ -26,11 +26,12 @@ type fakeProvider struct {
 	tokenForm      url.Values
 	tokenStatus    int
 	userinfoStatus int
+	profile        map[string]any
 }
 
 func newFakeProvider(t *testing.T) *fakeProvider {
 	t.Helper()
-	f := &fakeProvider{tokenStatus: 200, userinfoStatus: 200}
+	f := &fakeProvider{tokenStatus: 200, userinfoStatus: 200, profile: map[string]any{"sub": "42", "email": "a@example.com", "email_verified": true}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
@@ -46,7 +47,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 			http.Error(w, "bad", http.StatusUnauthorized)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"sub": "42", "email": "a@example.com"})
+		json.NewEncoder(w).Encode(f.profile)
 	})
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
@@ -75,6 +76,7 @@ func setup(t *testing.T, dbURL, appURL string) *env {
 	app.Roles("user")
 	app.DefaultRole("user")
 	app.RateLimit(0, 0)
+	app.UserFields(orbit.Fields{"name": orbit.String()})
 	e := &env{t: t, fake: fake, appURL: appURL}
 	e.plugin = New(Config{
 		RedirectURLs: []string{frontend},
@@ -82,6 +84,10 @@ func setup(t *testing.T, dbURL, appURL string) *env {
 			Name: "fake", ClientID: "client-id", ClientSecret: "client-secret",
 			AuthURL: fake.URL + "/auth", TokenURL: fake.URL + "/token", UserInfoURL: fake.URL + "/userinfo",
 			Scopes: []string{"openid", "email"},
+			Map: func(p Profile) map[string]any {
+				n, _ := p["name"].(string)
+				return map[string]any{"name": n}
+			},
 		}},
 	})
 	app.Use(e.plugin)
@@ -160,7 +166,7 @@ func TestFullRedirect(t *testing.T) {
 			t.Fatalf("cookie %+v", cookie)
 		}
 		rec := e.get(callbackPath(state, "&code=the-code"), cookie)
-		if rec.Code != http.StatusFound || rec.Header().Get("Location") != frontend {
+		if rec.Code != http.StatusFound || !strings.HasPrefix(rec.Header().Get("Location"), frontend+"?code=") {
 			t.Fatalf("callback: %d %s", rec.Code, rec.Header().Get("Location"))
 		}
 		if e.fake.tokenForm.Get("code") != "the-code" || e.fake.tokenForm.Get("client_secret") != "client-secret" ||

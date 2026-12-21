@@ -41,9 +41,17 @@ func (p *Plugin) ensureTable(ctx context.Context, db *store.Store) error {
 	if p.ready {
 		return nil
 	}
-	err := db.Exec(ctx, `CREATE TABLE IF NOT EXISTS `+stateTable+` (hash TEXT PRIMARY KEY, provider TEXT NOT NULL, redirect TEXT NOT NULL, challenge TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, binding_hash TEXT NOT NULL, expires_at TEXT NOT NULL)`)
-	p.ready = err == nil
-	return err
+	for _, ddl := range []string{
+		`CREATE TABLE IF NOT EXISTS ` + stateTable + ` (hash TEXT PRIMARY KEY, provider TEXT NOT NULL, redirect TEXT NOT NULL, challenge TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, binding_hash TEXT NOT NULL, expires_at TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS ` + identityTable + ` (provider TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL, profile TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (provider, subject))`,
+		`CREATE TABLE IF NOT EXISTS ` + codeTable + ` (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, is_new INTEGER NOT NULL, profile TEXT NOT NULL, challenge TEXT NOT NULL, expires_at TEXT NOT NULL)`,
+	} {
+		if err := db.Exec(ctx, ddl); err != nil {
+			return err
+		}
+	}
+	p.ready = true
+	return nil
 }
 
 // saveState stores st under the hash of state, keeping only the hash of the binding cookie value.

@@ -97,6 +97,7 @@ func (p *Plugin) Install(app *orbit.App) error {
 	p.app = app
 	app.HandleFunc("GET /api/auth/oauth/{provider}", p.start)
 	app.HandleFunc("GET /api/auth/oauth/{provider}/callback", p.callback)
+	app.HandleFunc("POST /api/auth/oauth/exchange", p.exchangeCode)
 	return nil
 }
 

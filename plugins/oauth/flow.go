@@ -130,11 +130,6 @@ func (p *Plugin) callback(w http.ResponseWriter, r *http.Request) {
 	p.complete(w, r, st, profile)
 }
 
-// complete finishes a login with the provider's profile.
-func (p *Plugin) complete(w http.ResponseWriter, r *http.Request, st flowState, _ Profile) {
-	http.Redirect(w, r, st.Redirect, http.StatusFound)
-}
-
 func (p *Plugin) fail(w http.ResponseWriter, r *http.Request, st flowState, code string) {
 	u, err := url.Parse(st.Redirect)
 	if err != nil {
