@@ -325,7 +325,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: oauth providers
 
-- [ ] feat: add the Google, Microsoft, GitLab and Discord providers
+- [x] feat: add the Google, Microsoft, GitLab and Discord providers
   - Do: `oauth.Google`, `oauth.Microsoft`, `oauth.GitLab`, `oauth.Discord` taking `Config{ClientID, ClientSecret}` (Microsoft also an optional tenant, default `common`; GitLab an optional base URL for self-hosted) with the right URLs, scopes and profile mapping (`id`, `email`, `email_verified`, `name`, `avatar`). Discord's email counts only when `verified` is true.
   - Done when: tests with fake endpoints cover the mapping and the verified flag of each, and Microsoft's tenant and GitLab's base URL.
   - Check: `go test ./plugins/...`
