@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 
+	"github.com/NikitaBerezhnyj/orbit/internal/cors"
 	"github.com/NikitaBerezhnyj/orbit/internal/mail"
 	"github.com/joho/godotenv"
 )
@@ -22,6 +23,7 @@ type config struct {
 	TrustProxy  bool
 	StoragePath string
 	SMTP        mail.Config
+	CORSOrigins []string
 }
 
 func loadConfig() (config, error) {
@@ -42,6 +44,7 @@ func loadConfig() (config, error) {
 			From: os.Getenv("SMTP_FROM"),
 		},
 	}
+	cfg.CORSOrigins = cors.ParseOrigins(os.Getenv("CORS_ORIGINS"))
 	cfg.TrustProxy = os.Getenv("TRUST_PROXY") == "true"
 	cfg.AppURL = getenv("APP_URL", "http://localhost:"+cfg.Port)
 	return cfg, cfg.validate()

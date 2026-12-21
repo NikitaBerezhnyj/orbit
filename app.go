@@ -14,6 +14,7 @@ import (
 
 	"github.com/NikitaBerezhnyj/orbit/internal/api"
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
+	"github.com/NikitaBerezhnyj/orbit/internal/cors"
 	"github.com/NikitaBerezhnyj/orbit/internal/openapi"
 	"github.com/NikitaBerezhnyj/orbit/internal/ratelimit"
 	"github.com/NikitaBerezhnyj/orbit/internal/realtime"
@@ -44,6 +45,7 @@ type App struct {
 	mailer      Mailer
 	rateN       int
 	rateEvery   time.Duration
+	cors        *cors.Policy
 	plugins     []Plugin
 	pluginsDone bool
 }
@@ -141,6 +143,25 @@ func (a *App) RateLimit(n int, per time.Duration) {
 	a.rateN, a.rateEvery = n, per
 }
 
+// CORSConfig is the CORS policy of the whole app. Origins may contain "*";
+// Credentials cannot be combined with it.
+type CORSConfig struct {
+	Origins     []string
+	Credentials bool
+}
+
+// CORS turns CORS on for the listed origins. It overrides CORS_ORIGINS.
+func (a *App) CORS(c CORSConfig) {
+	a.cors = &cors.Policy{Origins: c.Origins, Credentials: c.Credentials}
+}
+
+func (a *App) corsPolicy() cors.Policy {
+	if a.cors != nil {
+		return *a.cors
+	}
+	return cors.Policy{Origins: a.cfg.CORSOrigins}
+}
+
 // Handler returns the root handler, including rate limiting and request logging.
 func (a *App) Handler() http.Handler {
 	h := a.withCtx(a.mux)
@@ -150,7 +171,7 @@ func (a *App) Handler() http.Handler {
 	if a.rateN > 0 && a.rateEvery > 0 {
 		h = ratelimit.New(a.rateN, a.rateEvery, a.cfg.TrustProxy).Middleware("/api/auth/", h)
 	}
-	return logRequests(h)
+	return logRequests(a.corsPolicy().Middleware(h))
 }
 
 // Run dispatches the command in os.Args[1]: "serve" (the default), "migrate" or "transfer".
@@ -179,6 +200,9 @@ func (a *App) Start(ctx context.Context) (stop func() error, err error) {
 		return nil, err
 	}
 	if err := errors.Join(append([]error{a.validateRules(), a.checkTyped()}, a.routeErrs...)...); err != nil {
+		return nil, err
+	}
+	if err := a.corsPolicy().Validate(); err != nil {
 		return nil, err
 	}
 	if err := a.openStore(); err != nil {

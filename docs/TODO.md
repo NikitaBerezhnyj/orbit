@@ -366,7 +366,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: cors
 
-- [ ] feat: add optional CORS
+- [x] feat: add optional CORS
   - Do: per docs/SPEC.md (v0.6), a middleware in `internal/api` (or a small `internal/cors`) wrapping everything so preflight is answered before auth and rate limiting. `CORS_ORIGINS` in `Config` and `app.CORS(orbit.CORSConfig{Origins, Credentials})` in package `orbit`; the code setting wins over the environment. Disabled when no origins are set: no header at all. Credentials with `*` is an error from `Start`. Add `CORS_ORIGINS` to `.env.example` in the scaffold as a commented line.
   - Done when: tests cover disabled (no headers), a listed and an unlisted origin, `*`, preflight with requested headers and no auth, `Vary: Origin`, credentials with `*` failing, and headers on an SSE and a file response.
   - Check: `go build ./... && go vet ./... && go test ./...`
