@@ -35,5 +35,5 @@ func (a *App) validateRules() error {
 	for _, c := range a.collections {
 		names = append(names, c.Name)
 	}
-	return errors.Join(a.rules.Validate(names), a.hooks.Validate(names), auth.ValidatePermissions(a.roles.Declared, a.permissions))
+	return errors.Join(a.rules.Validate(names), a.hooks.Validate(names), a.grants.Validate(a.roles.Declared, a.permissions))
 }

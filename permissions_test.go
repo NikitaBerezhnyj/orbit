@@ -8,19 +8,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/NikitaBerezhnyj/orbit/internal/auth"
 )
 
 func TestUserCan(t *testing.T) {
-	t.Cleanup(auth.ResetGrants)
 	publish, pin := Permission("posts.publish"), Permission("posts.pin")
-	Role("editor").Grant(publish)
-	editor := &User{Role: "editor"}
+	app, _ := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret})
+	app.Grant("editor", publish)
+	editor := app.grants.Bind(User{Role: "editor"})
 	if !editor.Can(publish) || editor.Can(pin) {
 		t.Fatal("editor must hold only posts.publish")
 	}
-	if (&User{Role: "reader"}).Can(publish) {
+	if app.grants.Bind(User{Role: "reader"}).Can(publish) {
 		t.Fatal("role without grants must hold nothing")
 	}
 	var anonymous *User
@@ -30,13 +28,12 @@ func TestUserCan(t *testing.T) {
 }
 
 func TestPermissionsInRuleAndHook(t *testing.T) {
-	t.Cleanup(auth.ResetGrants)
 	publish, pin := Permission("posts.publish"), Permission("posts.pin")
 	reader, editor, junior := Role("reader"), Role("editor"), Role("junior")
-	editor.Grant(publish, pin)
-	junior.Grant(publish)
 
 	app, _ := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret})
+	app.Grant(editor, publish, pin)
+	app.Grant(junior, publish)
 	app.Roles(reader, editor, junior)
 	app.DefaultRole(reader)
 	app.Permissions(publish, pin)
@@ -107,21 +104,33 @@ func TestStartupRejectsBadGrants(t *testing.T) {
 	}
 
 	t.Run("undeclared permission", func(t *testing.T) {
-		t.Cleanup(auth.ResetGrants)
-		Role("user").Grant(publish)
-		_, err := newDeclared().Start(context.Background())
+		app := newDeclared()
+		app.Grant("user", publish)
+		_, err := app.Start(context.Background())
 		if err == nil || !strings.Contains(err.Error(), `"posts.publish"`) {
 			t.Fatalf("err: %v", err)
 		}
 	})
 	t.Run("undeclared role", func(t *testing.T) {
-		t.Cleanup(auth.ResetGrants)
-		Role("ghost").Grant(publish)
 		app := newDeclared()
+		app.Grant("ghost", publish)
 		app.Permissions(publish)
 		_, err := app.Start(context.Background())
 		if err == nil || !strings.Contains(err.Error(), `"ghost"`) {
 			t.Fatalf("err: %v", err)
 		}
 	})
+}
+
+func TestGrantsAreKeptPerApp(t *testing.T) {
+	publish := Permission("posts.publish")
+	a, _ := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret})
+	b, _ := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret})
+	a.Grant("editor", publish)
+	if !a.grants.Bind(User{Role: "editor"}).Can(publish) {
+		t.Fatal("app a must grant publish")
+	}
+	if b.grants.Bind(User{Role: "editor"}).Can(publish) {
+		t.Fatal("app b must not see the grants of app a")
+	}
 }

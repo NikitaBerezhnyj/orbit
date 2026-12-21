@@ -40,6 +40,8 @@ type User struct {
 	Email    string
 	Role     Role
 	Verified bool
+
+	grants *Grants
 }
 
 // UserFromRecord builds a User from a users row.
