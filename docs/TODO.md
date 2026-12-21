@@ -306,19 +306,19 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: oauth plugin
 
-- [ ] feat: add the OAuth plugin core and the generic OAuth 2.0 provider
+- [x] feat: add the OAuth plugin core and the generic OAuth 2.0 provider
   - Do: `plugins/oauth` with `oauth.New(oauth.Config{RedirectURLs, Providers})` as an `orbit.Plugin`, and `oauth.Custom(Name, ClientID, ClientSecret, AuthURL, TokenURL, UserInfoURL, Scopes, Map)` per docs/SPEC.md (OAuth). `GET /api/auth/oauth/{provider}?redirect=<url>&challenge=<S256 challenge>` accepts only a `redirect` that equals an entry of `RedirectURLs` (400 otherwise, never an open redirect) and a challenge; it stores a hashed single-use state (10 minutes, in the database so several instances work) with the provider PKCE verifier and nonce, sets an `HttpOnly`, `Secure` (not on plain-HTTP localhost), `SameSite=Lax` binding cookie and answers 302 to the provider with `state`, `code_challenge` (S256) and `redirect_uri`. `GET /api/auth/oauth/{provider}/callback` rejects a missing, reused, expired or cookie-mismatched state, exchanges the code with the PKCE verifier and the client secret, reads the profile from `UserInfoURL`, and redirects to the stored `redirect` with `?error=<code>` on any provider error. Secrets and tokens are never logged or put in a URL.
   - Done when: tests with a fake provider cover the full redirect, a tampered or reused or expired state, a cookie from another browser, an unlisted redirect, a provider error, and that the PKCE verifier reaches the token endpoint.
   - Check: `go test ./plugins/...`
-- [ ] feat: link OAuth identities to users and hand sessions over with a one-time code
+- [x] feat: link OAuth identities to users and hand sessions over with a one-time code
   - Do: table `_orbit_oauth_identities` (provider, subject, user id, email, profile JSON, timestamps; unique on provider and subject). After the callback: a known identity logs its user in; else an email the provider marks verified that matches an existing user links to it; else a new user is created through `app.Auth()` (`verified` from the provider, `Map(profile)` fills custom user fields such as name and avatar); a provider email that is not verified never links (`?error=email_taken` when the email exists, otherwise a user is created unverified); no email at all is `?error=email_required`. The callback then redirects to `redirect?code=<one-time code>`: 32 random bytes stored hashed, valid 60 seconds, single use, bound to the client's challenge. `POST /api/auth/oauth/exchange {code, verifier}` checks `SHA256(verifier)` against the challenge in constant time and returns the login response (user, access and refresh token) plus `oauth: {provider, isNew, profile}`; every failure is the same 400.
   - Done when: tests cover a new user, a returning user, linking by verified email, an unverified email not linking, a missing email, a reused or expired or wrong-verifier code, the session refreshing like a password login, and the user staying logged in across a refresh, on both databases.
   - Check: `go test ./...`
-- [ ] feat: add the OnLogin hook and rate limits for OAuth
+- [x] feat: add the OnLogin hook and rate limits for OAuth
   - Do: `Config.OnLogin(ctx, user, profile, tokens)` called after a successful exchange with the provider's access token (and refresh token when issued) so custom code can call the provider API; an error from it fails the login. The start, callback and exchange endpoints use the existing auth rate limiter.
   - Done when: tests cover the hook receiving the profile and provider tokens, an error from the hook rejecting the login, and the limiter answering 429.
   - Check: `go test ./...`
-- [ ] feat: verify OpenID Connect ID tokens
+- [x] feat: verify OpenID Connect ID tokens
   - Do: a provider with `Issuer` instead of `UserInfoURL` reads the profile from the ID token: signature checked against the provider's JWKS (fetched from discovery, cached, refreshed once on an unknown `kid`), only RS256 and ES256 accepted (never `none` or HS*), `iss`, `aud`, `exp` and the `nonce` of the state checked, `email_verified` honoured. Write it with `golang-jwt/jwt/v5` and `net/http`, no new dependency.
   - Done when: tests cover a valid token, a wrong signature, wrong issuer, audience, expiry and nonce, `alg: none`, an unknown `kid` refreshing the keys once, and a key rotation.
   - Check: `go test ./plugins/...`

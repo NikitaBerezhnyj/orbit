@@ -65,3 +65,13 @@ func (u *Auth) IssueSession(ctx context.Context, userID string) (Tokens, error) 
 	}
 	return s.IssueSession(ctx, userID)
 }
+
+// PublicUser returns the user as login responses show it, without the password.
+func (u *Auth) PublicUser(ctx context.Context, id string) (map[string]any, error) {
+	s, err := u.svc()
+	if err != nil {
+		return nil, err
+	}
+	rec, err := s.PublicUser(ctx, id)
+	return rec, err
+}
