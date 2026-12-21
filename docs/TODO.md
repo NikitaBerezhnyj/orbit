@@ -430,7 +430,7 @@ Result of the public API audit (decided with the owner, see docs/PROGRESS.md). E
   - Do: `app.Grant(role Role, p ...Permission)` replaces `Role.Grant`. The grants table lives in the App's auth service; a `User` built for a request keeps a reference to it, so `c.User.Can(p)` keeps working and an anonymous or nil user still holds nothing. Remove `Role.Grant`, the package-level `grants` and `ResetGrants`. Granting an undeclared permission or to an undeclared role stays a startup error. Update docs/adr/0007 (consequences) and the permissions guide.
   - Done when: a test builds two Apps in one process with different grants and each sees only its own; every old test and the example still pass.
   - Check: `go build ./... && go vet ./... && go test ./...`
-- [ ] refactor: replace Ctx.DB with a public orbit.DB interface
+- [x] refactor: replace Ctx.DB with a public orbit.DB interface
   - Do: `orbit.DB` is an interface with only what Project code needs: `Select`, `Count`, `Insert`, `Update`, `Delete`, `Exec`, `Rows`, `Raw` and `Tx(ctx, func(DB) error) error`. `Ctx.DB` has that type. `*store.Store` implements it; internal code that needs the rest (`AfterCommit`, `SchemaTx`, `Classify`, `Dialect`, `Close`, `SetPaths`) gets the store through an internal accessor, not through the field. `Close`, `SetPaths`, `SchemaTx`, `Classify` and `Dialect` are not reachable from `orbit`. `Record`, `Filter` and `Query` stay aliases. Update the custom-routes, databases, hooks and typed-records guides.
   - Done when: a Project cannot call the removed methods (checked by a test that compiles a small program or by `go doc orbit.DB`); hooks still get the transaction-bound DB; the example blog and all tests pass.
   - Check: `go build ./... && go vet ./... && go test ./...`

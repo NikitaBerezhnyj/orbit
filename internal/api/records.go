@@ -315,7 +315,7 @@ func (rc *Records) target(w http.ResponseWriter, r *http.Request) (*schema.Colle
 		writeError(w, http.StatusNotFound, "not found")
 		return nil, nil, false
 	}
-	return col, &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: rc.store, Storage: rc.Storage}, true
+	return col, &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: NewDB(rc.store), Storage: rc.Storage}, true
 }
 
 func denied(w http.ResponseWriter, c *Ctx) {
@@ -433,7 +433,7 @@ func rejectVerified(collection string, in map[string]any) error {
 // DeleteUser runs the `users` delete hooks around the deletion of a user by the auth layer (see auth.Service.OnUserDelete).
 func (rc *Records) DeleteUser(r *http.Request, tx *store.Tx, user *store.Record) (func(), error) {
 	col := rc.collections["users"]
-	c := &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: rc.store, Storage: rc.Storage}
+	c := &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: NewDB(rc.store), Storage: rc.Storage}
 	id := user.String("id")
 	watchers := rc.Hub.Visible(r.Context(), tx.Store, col.Name, id)
 	if err := rc.hooks.run(BeforeDelete, col.Name, c.inTx(tx), user); err != nil {

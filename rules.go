@@ -10,6 +10,9 @@ import (
 // Ctx describes the current request for rules and hooks. User is nil when the request is anonymous.
 type Ctx = api.Ctx
 
+// DB is the database access of a Ctx. It skips rules and hooks.
+type DB = api.DB
+
 // Read sets the read rule of a collection. Only records matching the returned filter are visible.
 func (a *App) Read(collection string, rule func(*Ctx) Filter) {
 	a.rules.Set(api.Read, collection, rule)

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/NikitaBerezhnyj/orbit/internal/api"
 	"github.com/NikitaBerezhnyj/orbit/internal/store/storetest"
 )
 
@@ -57,7 +58,7 @@ func start(t *testing.T, app *App) *Ctx {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { stop() })
-	return &Ctx{DB: app.store}
+	return &Ctx{DB: api.NewDB(app.store)}
 }
 
 func TestTypedOperations(t *testing.T) {

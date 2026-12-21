@@ -173,7 +173,7 @@ func (v *View[T]) Delete(c *Ctx, id string) error {
 		return errNotStarted
 	}
 	ctx := ctxContext(c)
-	watchers := v.app.hub.Visible(ctx, c.DB, v.name, id)
+	watchers := v.app.hub.Visible(ctx, api.StoreOf(c.DB), v.name, id)
 	n, err := c.DB.Delete(ctx, v.name, store.Eq("id", id))
 	if err != nil {
 		return err
@@ -181,7 +181,7 @@ func (v *View[T]) Delete(c *Ctx, id string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
-	c.DB.AfterCommit(func() { v.app.hub.PublishDelete(watchers, v.name, id) })
+	api.StoreOf(c.DB).AfterCommit(func() { v.app.hub.PublishDelete(watchers, v.name, id) })
 	return nil
 }
 
@@ -189,7 +189,7 @@ func (v *View[T]) Delete(c *Ctx, id string) error {
 // a hook that called the view commits.
 func (v *View[T]) publish(c *Ctx, action string, public store.Record) {
 	ctx := ctxContext(c)
-	c.DB.AfterCommit(func() { v.app.hub.Publish(ctx, action, v.name, public) })
+	api.StoreOf(c.DB).AfterCommit(func() { v.app.hub.Publish(ctx, action, v.name, public) })
 }
 
 var errNotStarted = errors.New("orbit: typed view used before App.Start")
