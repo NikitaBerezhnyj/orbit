@@ -40,7 +40,7 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 			http.Error(w, "bad", f.tokenStatus)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"access_token": "provider-access", "token_type": "bearer"})
+		json.NewEncoder(w).Encode(map[string]any{"access_token": "provider-access", "refresh_token": "provider-refresh", "token_type": "bearer"})
 	})
 	mux.HandleFunc("GET /userinfo", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer provider-access" || f.userinfoStatus != 200 {
@@ -63,7 +63,7 @@ type env struct {
 	profile Profile
 }
 
-func setup(t *testing.T, dbURL, appURL string) *env {
+func setup(t *testing.T, dbURL, appURL string, opts ...func(*orbit.App)) *env {
 	t.Helper()
 	t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
 	t.Setenv("DB_URL", dbURL)
@@ -76,6 +76,9 @@ func setup(t *testing.T, dbURL, appURL string) *env {
 	app.Roles("user")
 	app.DefaultRole("user")
 	app.RateLimit(0, 0)
+	for _, o := range opts {
+		o(app)
+	}
 	app.UserFields(orbit.Fields{"name": orbit.String()})
 	e := &env{t: t, fake: fake, appURL: appURL}
 	e.plugin = New(Config{
