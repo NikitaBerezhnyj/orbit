@@ -21,13 +21,17 @@ func (a *Service) sendVerification(ctx context.Context, userID, email string) {
 		return
 	}
 	link := strings.TrimRight(a.AppURL, "/") + "/verify-email?token=" + url.QueryEscape(token)
-	err = a.Mailer.Send(ctx, mail.Message{
-		To: email, Subject: "Verify your email",
-		Text: "Open this link to verify your email address. It is valid for 24 hours.\n\n" + link + "\n",
-	})
-	if err != nil {
+	if err = a.sendMail(ctx, mail.Verify, email, link, token, "24 hours"); err != nil {
 		log.Printf("auth: verification: %v", err)
 	}
+}
+
+func (a *Service) sendMail(ctx context.Context, kind mail.Kind, email, link, token, expires string) error {
+	m, err := a.MailTemplates.Render(kind, email, mail.Data{Email: email, Link: link, Token: token, Expires: expires})
+	if err != nil {
+		return err
+	}
+	return a.Mailer.Send(ctx, m)
 }
 
 func (a *Service) requestVerification(w http.ResponseWriter, r *http.Request) {
