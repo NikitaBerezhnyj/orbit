@@ -85,6 +85,22 @@ These endpoints need an access token and share the auth [rate limit](/orbit/guid
 - The link in the mail is `APP_URL/confirm-email?token=...`. Your frontend serves that page and posts the token to `confirm-email-change`. Mail must be configured, see [Password reset and email verification](/orbit/guides/mail/).
 - Relations that point to the user follow their `OnDelete`; a `Restrict` relation makes `DELETE /api/auth/me` answer 409. `BeforeDelete` hooks of `users` run inside the deletion, and an error from one answers 400.
 
+## Auth features
+
+Included: email and password with argon2id, access and rotating refresh tokens, logout that revokes the session, [password reset and email verification](/orbit/guides/mail/), [account management](#account-management), [roles and permissions](/orbit/guides/permissions/), [rate limiting](/orbit/guides/rate-limiting/) and [social login](/orbit/guides/oauth/).
+
+Not included, and how to build each with Orbit:
+
+| Feature | Status | The Orbit way |
+| ------- | ------ | ------------- |
+| Two-factor authentication | not planned for v1.0 | Add a `totp_secret` field with `UserFields`, check the code in your own [custom route](/orbit/guides/custom-routes/) that you call after login, and keep the secret out of the API with a read rule. |
+| Magic links | not planned for v1.0 | A collection of hashed single-use tokens, a custom route that creates one and mails it with [`app.SendMail`](/orbit/guides/mail-templates/), and a second route that exchanges it. |
+| Email codes | not planned for v1.0 | The same as magic links with a short numeric code, stored hashed with an expiry and a [rate limit group](/orbit/guides/rate-limiting/) on the route. |
+| Passkeys (WebAuthn) | not planned | Use a WebAuthn library in a [plugin](/orbit/guides/plugins/) or route, or sign in through an [OAuth provider](/orbit/guides/oauth/) that supports passkeys. |
+| Session list and revocation | not planned for v1.0 | Logout revokes one session and a password change revokes the others. A list needs session endpoints that do not exist yet. |
+| Invitations | not planned for v1.0 | An `invites` collection with a token, a role and an expiry, mailed with `app.SendMail`, and a `BeforeCreate` hook on `users` or a custom route that consumes it. |
+| Organizations | not planned | Declare an `organizations` and a `members` collection with [relations](/orbit/guides/relations/) and write [rules](/orbit/guides/rules/) that filter by membership. Multi-tenancy is out of scope. |
+
 ## Social login
 
 Users can also sign in with Google, GitHub and others through the [OAuth plugin](/orbit/guides/oauth/). Such users have no password.
