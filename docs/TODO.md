@@ -299,7 +299,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: a user may exist without a usable password (created by a plugin). Login for such a user fails with the same generic error and the same work as a wrong password; `forgot-password` and `reset-password` work for them and set the first password; `users.password` is no longer required at the storage level, while `POST /api/auth/register` still requires one.
   - Done when: tests cover login of a passwordless user (generic error, no timing branch on existence), setting a password through reset, register still requiring a password, on both databases.
   - Check: `go test ./...`
-- [ ] feat: expose users and sessions to plugins
+- [x] feat: expose users and sessions to plugins
   - Do: `app.Auth()` with `FindUser(ctx, field, value)`, `CreateUser(ctx, fields)` (default role, never a client-chosen role), `MarkVerified(ctx, id)` and `IssueSession(ctx, userID)` returning the same access and refresh tokens as login, with the same rotation and revocation rules. It is the only way plugins touch users; no internal types leak.
   - Done when: tests cover each method, a session issued through it refreshing and being revoked on reuse like a normal login, and an undeclared role failing.
   - Check: `go test ./...`
