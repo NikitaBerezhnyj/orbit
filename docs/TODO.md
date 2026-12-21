@@ -460,11 +460,11 @@ Result of the public API audit (decided with the owner, see docs/PROGRESS.md). E
 
 ## fix: install and first run
 
-- [ ] fix: stop requiring a patched Go toolchain from every user
+- [x] fix: stop requiring a patched Go toolchain from every user
   - Do: `go.mod` currently says `go 1.26.12`, so `go install` and every Project that imports Orbit must use Go 1.26.12 or newer (found by installing v0.7.0 from the module proxy), while the docs say Go 1.25. Set the `go` line to the lowest version the dependencies allow (try `go 1.25.0`, then `go mod tidy`), and keep CI on the patched toolchain with a `toolchain go1.26.12` line, which only affects this module's own builds (setup-go reads it). Make the scaffolded `go.mod`, the Dockerfile image tag, `website/.../quickstart.md` and `docs/PROGRESS.md` say the same version.
   - Done when: `go.mod` has a `go` line equal to the documented minimum, `go build ./... && go test ./...` pass on that minimum (`GOTOOLCHAIN=go1.25.x` if available, else say so), and the scaffold output no longer forces 1.26.12.
   - Check: `go build ./... && go vet ./... && go test ./...`
-- [ ] fix: show the module version in `orbit version` for `go install` builds
+- [x] fix: show the module version in `orbit version` for `go install` builds
   - Do: when `version` is still `dev`, use the main module version from `debug.ReadBuildInfo`.
   - Done when: a test covers both branches; release binaries keep the ldflags value.
   - Check: `go test ./cmd/orbit/...`
