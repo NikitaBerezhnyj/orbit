@@ -65,11 +65,14 @@ func (a *Service) Init(ctx context.Context) error {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS _orbit_sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS _orbit_refresh_tokens (hash TEXT PRIMARY KEY, session_id TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, expires_at TEXT NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS _orbit_tokens (hash TEXT PRIMARY KEY, purpose TEXT NOT NULL, user_id TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, expires_at TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS _orbit_tokens (hash TEXT PRIMARY KEY, purpose TEXT NOT NULL, user_id TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, expires_at TEXT NOT NULL, data TEXT)`,
 	} {
 		if err := a.Store.Exec(ctx, q); err != nil {
 			return err
 		}
+	}
+	if err := a.Store.Exec(ctx, `SELECT data FROM _orbit_tokens WHERE 1 = 0`); err != nil {
+		return a.Store.Exec(ctx, `ALTER TABLE _orbit_tokens ADD COLUMN data TEXT`)
 	}
 	return nil
 }
@@ -87,6 +90,8 @@ func (a *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/request-verification", a.requestVerification)
 	mux.HandleFunc("POST /api/auth/verify", a.verify)
 	mux.HandleFunc("POST /api/auth/change-password", a.changePassword)
+	mux.HandleFunc("POST /api/auth/change-email", a.changeEmail)
+	mux.HandleFunc("POST /api/auth/confirm-email-change", a.confirmEmailChange)
 }
 
 type userKey struct{}
