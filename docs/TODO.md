@@ -284,11 +284,11 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## docs: v0.4 documentation and release
 
-- [ ] docs: update the website and README for v0.4
+- [x] docs: update the website and README for v0.4
   - Do: new or updated pages: plugins and `app.Use`, file fields and storage (local disk, `STORAGE_PATH`), the S3 plugin with notes for MinIO, R2, B2 and Spaces, Upload and Download in typed routes, realtime with an `EventSource` example using a ticket and a `fetch` example using the header, configuration reference (`STORAGE_PATH`), deployment (storage volume), OpenAPI additions, roadmap page from docs/ROADMAP.md. Update README. Every code sample is checked against the real API or `examples/blog`.
   - Done when: the site builds and no page says file storage or realtime is missing.
   - Check: `npm --prefix website install && npm --prefix website run build`
-- [ ] chore: bump the version to 0.4.0
+- [x] chore: bump the version to 0.4.0
   - Do: set `VERSION` to `0.4.0`. Make sure docs/ROADMAP.md no longer lists v0.4 and the SPEC "Current state" says v0.4 is released.
   - Done when: `VERSION` is `0.4.0`.
   - Check: `go build ./... && go vet ./...`

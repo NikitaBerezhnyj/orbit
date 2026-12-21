@@ -17,9 +17,11 @@ PostgreSQL next to SQLite, relations between collections, a mailer with password
 
 ## v0.4: realtime and extensions
 
-- Realtime subscriptions (SSE or WebSocket) that respect rules.
-- Webhook support, including `orbit.File` (multipart upload) and `orbit.Download` (file and stream responses) for typed routes.
-- Compile-time plugins, the first one for file storage with local disk and S3.
+Compile-time plugins, file fields with local disk and S3 storage, `Upload` and `Download` in typed routes, and realtime subscriptions over SSE that respect rules. See [Plugins](/orbit/guides/plugins/), [File fields and storage](/orbit/guides/files/), [S3 storage](/orbit/guides/s3/), [Typed routes](/orbit/guides/typed-routes/) and [Realtime](/orbit/guides/realtime/).
+
+## v0.5: OAuth login
+
+Social login as a plugin, for Google, GitHub, Microsoft, GitLab, Discord and Apple, with a generic provider for others. Planned.
 
 ## v1.0: stability
 
@@ -27,6 +29,7 @@ PostgreSQL next to SQLite, relations between collections, a mailer with password
 - Reverse relations in `expand`.
 - Frozen public API, a documented compatibility promise and a migration guide from 0.x.
 - Generated client SDKs, TypeScript first, from the OpenAPI spec.
+- When there is demand: WebSocket as a plugin, several files per field, a sweeper for orphaned files, presigned S3 URLs and a ticket-less browser flow for realtime.
 - Dynamic plugins only if compile-time plugins prove too limiting.
 
 ## Not planned

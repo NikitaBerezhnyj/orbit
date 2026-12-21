@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Orbit is a self-hosted backend platform for Go. It is a library plus a CLI. You write a small Go program, called a **project**, that declares collections, rules, hooks and roles. Orbit supplies the HTTP API, SQLite or PostgreSQL storage, relations, migrations, email and password auth with JWT (including password reset and email verification), rate limiting, and a dev mode that rebuilds and restarts on change.
+Orbit is a self-hosted backend platform for Go. It is a library plus a CLI. You write a small Go program, called a **project**, that declares collections, rules, hooks and roles. Orbit supplies the HTTP API, SQLite or PostgreSQL storage, relations, migrations, email and password auth with JWT (including password reset and email verification), rate limiting, file uploads with local disk or S3 storage, realtime events over SSE, plugins, and a dev mode that rebuilds and restarts on change.
 
 The result is one process and one static binary that you fully control. Orbit suits solo developers, startups, pet projects and internal services.
 
@@ -25,7 +25,7 @@ The result is one process and one static binary that you fully control. Orbit su
 
 ## What is not included
 
-Reverse relations, realtime, plugins, file storage and an admin UI are not part of v0.3. See the [roadmap](/orbit/reference/roadmap/).
+Reverse relations, WebSocket and an admin UI are not included. See the [roadmap](/orbit/reference/roadmap/).
 
 ## Next
 

@@ -22,7 +22,7 @@ JWT_SECRET=... ENV=production DB_URL=sqlite:/var/lib/myapp/orbit.db ./app serve
 
 `serve` is the default command. Run `migrate` before `serve` on every deploy, so pending destructive changes are resolved on purpose. Use `migrate --allow-destructive` only when you have reviewed them. The server shuts down gracefully on SIGINT and SIGTERM.
 
-Back up the database (`DB_URL`) regularly.
+Back up the database (`DB_URL`) regularly, and the directory `STORAGE_PATH` if you keep [files](/orbit/guides/files/) on local disk.
 
 ## Docker
 
@@ -37,13 +37,16 @@ services:
     env_file: .env
     environment:
       DB_URL: sqlite:/data/orbit.db
+      STORAGE_PATH: /data/files
       ENV: production
     volumes:
       - orbit-data:/data
+      - orbit-files:/data/files
     restart: unless-stopped
 
 volumes:
   orbit-data:
+  orbit-files:
 ```
 
 ```sh
@@ -57,6 +60,10 @@ docker compose run --rm app migrate --allow-destructive
 ```
 
 Keep `.env` out of the image and out of git. Set `JWT_SECRET` through your platform's secret store in production.
+
+## Storage
+
+Uploaded files live in the `orbit-files` volume (`STORAGE_PATH=/data/files`); the generated `.gitignore` ignores `orbit-files/`. Without a volume, files are lost with the container. With several instances or no persistent disk, use the [S3 plugin](/orbit/guides/s3/) instead. The server also holds [realtime](/orbit/guides/realtime/) streams open, so a reverse proxy must not buffer responses or time out idle connections before the 25-second keep-alive; for nginx set `proxy_buffering off`.
 
 ## PostgreSQL
 

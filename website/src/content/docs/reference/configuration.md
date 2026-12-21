@@ -14,6 +14,7 @@ sidebar:
 | `JWT_SECRET`  | none                     | required, at least 32 characters, signs access tokens |
 | `ENV`         | `development`            | `development` or `production` |
 | `APP_URL`     | `http://localhost:<PORT>` | base URL of your frontend, used in links in [reset and verification mails](/orbit/guides/mail/) |
+| `STORAGE_PATH` | `./orbit-files`        | directory for uploaded files on local disk, see [File fields and storage](/orbit/guides/files/) |
 | `SMTP_HOST`   | none                     | SMTP server; without it mail is logged in development and disabled in production |
 | `SMTP_PORT`   | `587`                    | SMTP port (STARTTLS) |
 | `SMTP_USER`   | none                     | SMTP user, optional |
