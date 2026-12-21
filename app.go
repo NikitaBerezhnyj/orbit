@@ -7,9 +7,9 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strings"
 	"os/signal"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -29,25 +29,27 @@ type App struct {
 	cfg config
 	mux *http.ServeMux
 
-	collections []*schema.Collection
-	roles       auth.Roles
-	permissions []Permission
-	userFields  Fields
-	rules       *api.Rules
-	hooks       *api.Hooks
-	typed       []func(map[string]*schema.Collection) error
-	routes      []openapi.Route
-	openAPI     *bool
-	routeErrs   []error
-	store       *store.Store
-	storage     Storage
-	auth        *auth.Service
-	hub         *realtime.Hub
-	mailer      Mailer
-	rateGroups  map[string]*ratelimit.Group
-	cors        *cors.Policy
-	plugins     []Plugin
-	pluginsDone bool
+	collections   []*schema.Collection
+	roles         auth.Roles
+	permissions   []Permission
+	userFields    Fields
+	rules         *api.Rules
+	hooks         *api.Hooks
+	typed         []func(map[string]*schema.Collection) error
+	routes        []openapi.Route
+	openAPI       *bool
+	routeErrs     []error
+	store         *store.Store
+	storage       Storage
+	auth          *auth.Service
+	grants        auth.Grants
+	hub           *realtime.Hub
+	mailer        Mailer
+	rateGroups    map[string]*ratelimit.Group
+	cors          *cors.Policy
+	plugins       []Plugin
+	pluginsDone   bool
+	pluginsLocked bool
 }
 
 // New builds an App from .env and the environment.
@@ -116,7 +118,11 @@ func (a *App) Roles(roles ...Role) {
 	a.roles.Declared = append(a.roles.Declared, roles...)
 }
 
-// Permissions declares permissions that roles may be granted with Role.Grant.
+// Grant gives the role the permissions. Roles and permissions must be declared
+// with Roles and Permissions, or Start fails.
+func (a *App) Grant(r Role, p ...Permission) { a.grants.Grant(r, p...) }
+
+// Permissions declares permissions that roles may be granted with Grant.
 func (a *App) Permissions(p ...Permission) {
 	a.permissions = append(a.permissions, p...)
 }
@@ -336,6 +342,7 @@ func (a *App) startAuth(ctx context.Context) error {
 	if err := svc.Init(ctx); err != nil {
 		return err
 	}
+	svc.Grants = &a.grants
 	svc.Routes(a.mux)
 	a.auth = svc
 	all := append([]*schema.Collection{users}, a.collections...)

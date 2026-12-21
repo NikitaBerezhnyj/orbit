@@ -50,7 +50,7 @@ func TestPluginRegistersCollectionHookAndRoute(t *testing.T) {
 	app := pluginApp(t)
 	app.Use(&pluginFunc{install: func(a *App) error {
 		a.Collection("notes", Fields{"title": String()})
-		a.Create("notes", func(*Ctx) bool { return true })
+		a.CreateRule("notes", func(*Ctx) bool { return true })
 		a.BeforeCreate("notes", func(_ *Ctx, r *Record) error {
 			r.Set("title", "from hook")
 			return nil
@@ -101,4 +101,37 @@ func TestPluginInstalledTwice(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "twice") {
 		t.Fatalf("err %v", err)
 	}
+}
+
+func TestUseAfterStartPanics(t *testing.T) {
+	app := pluginApp(t)
+	stop, err := app.Start(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	defer func() {
+		if recover() == nil {
+			t.Fatal("Use after Start did not panic")
+		}
+	}()
+	app.Use(&pluginFunc{install: func(*App) error { return nil }})
+}
+
+func TestAuthBeforeStartReturnsError(t *testing.T) {
+	app := pluginApp(t)
+	if _, err := app.Auth().FindUser(context.Background(), "id", "x"); err == nil {
+		t.Fatal("FindUser before Start returned no error")
+	}
+	app.Use(&pluginFunc{install: func(a *App) error {
+		if _, err := a.Auth().FindUser(context.Background(), "id", "x"); err == nil {
+			t.Fatal("FindUser inside Install returned no error")
+		}
+		return nil
+	}})
+	stop, err := app.Start(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop()
 }

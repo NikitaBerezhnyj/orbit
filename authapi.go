@@ -13,10 +13,12 @@ type Tokens = auth.Tokens
 var ErrUserNotFound = auth.ErrUserNotFound
 
 // Auth is the only way plugins read and change users and start sessions.
-// Its methods work once the app has started.
+// Its methods work only after Start, not inside Plugin.Install, and return an
+// error before that.
 type Auth struct{ app *App }
 
-// Auth returns the users and sessions API for plugins.
+// Auth returns the users and sessions API for plugins. Keep the result and call
+// its methods after Start: before that they return an error.
 func (a *App) Auth() *Auth { return &Auth{a} }
 
 func (u *Auth) svc() (*auth.Service, error) {

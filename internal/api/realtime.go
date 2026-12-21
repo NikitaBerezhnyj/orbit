@@ -23,7 +23,7 @@ func (rc *Records) stream(w http.ResponseWriter, r *http.Request) {
 		}
 		names = append(names, n)
 	}
-	c := &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: rc.store, Storage: rc.Storage}
+	c := &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: NewDB(rc.store), Storage: rc.Storage}
 	filters := map[string]store.Filter{}
 	for _, n := range names {
 		f, ok := rc.rules.Filter(Read, n, c, nil)

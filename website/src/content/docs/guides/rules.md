@@ -8,10 +8,10 @@ sidebar:
 A rule decides what the caller may do with a collection. Rules are declared per collection and operation. Without a rule, the operation is denied.
 
 ```go
-app.Read("posts", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
-app.Create("posts", func(c *orbit.Ctx) bool { return c.User != nil })
-app.Update("posts", ownerOrAdmin)
-app.Delete("posts", ownerOrAdmin)
+app.ReadRule("posts", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
+app.CreateRule("posts", func(c *orbit.Ctx) bool { return c.User != nil })
+app.UpdateRule("posts", ownerOrAdmin)
+app.DeleteRule("posts", ownerOrAdmin)
 ```
 
 ## Filters
@@ -48,7 +48,7 @@ orbit.Or(
 A create rule returns a `bool`, because there is no existing record to filter:
 
 ```go
-app.Create("posts", func(c *orbit.Ctx) bool { return c.User != nil })
+app.CreateRule("posts", func(c *orbit.Ctx) bool { return c.User != nil })
 ```
 
 ## Ctx

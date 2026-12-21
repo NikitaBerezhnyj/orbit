@@ -57,22 +57,22 @@ func Setup(app *orbit.App) {
 		return orbit.Eq("owner_id", c.User.ID)
 	}
 
-	app.Read("posts", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
-	app.Read("users", func(c *orbit.Ctx) orbit.Filter {
+	app.ReadRule("posts", func(*orbit.Ctx) orbit.Filter { return orbit.Allow() })
+	app.ReadRule("users", func(c *orbit.Ctx) orbit.Filter {
 		if c.User == nil {
 			return nil
 		}
 		return orbit.Allow()
 	})
-	app.Update("users", func(c *orbit.Ctx) orbit.Filter {
+	app.UpdateRule("users", func(c *orbit.Ctx) orbit.Filter {
 		if c.User == nil {
 			return nil
 		}
 		return orbit.Eq("id", c.User.ID)
 	})
-	app.Create("posts", func(c *orbit.Ctx) bool { return c.User != nil })
-	app.Update("posts", ownerOrAdmin)
-	app.Delete("posts", ownerOrAdmin)
+	app.CreateRule("posts", func(c *orbit.Ctx) bool { return c.User != nil })
+	app.UpdateRule("posts", ownerOrAdmin)
+	app.DeleteRule("posts", ownerOrAdmin)
 
 	posts := orbit.Typed[Post](app, "posts")
 	posts.BeforeCreate(func(c *orbit.Ctx, p *Post) error {

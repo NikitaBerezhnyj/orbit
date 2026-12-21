@@ -32,6 +32,7 @@ var errUnauthorized = errors.New("invalid credentials")
 type Service struct {
 	Store      *store.Store
 	Users      *schema.Collection
+	Grants     *Grants
 	Default    Role
 	Secret     []byte
 	AccessTTL  time.Duration
@@ -57,7 +58,7 @@ func NewService(s *store.Store, users *schema.Collection, def Role, secret strin
 		return nil, err
 	}
 	return &Service{
-		Store: s, Users: users, Default: def, Secret: []byte(secret),
+		Store: s, Users: users, Grants: &Grants{}, Default: def, Secret: []byte(secret),
 		AccessTTL: 15 * time.Minute, RefreshTTL: 30 * 24 * time.Hour,
 		now: time.Now, dummyHash: dummy,
 	}, nil
@@ -179,8 +180,7 @@ func (a *Service) loadUser(ctx context.Context, id string) (*User, error) {
 	if err != nil || len(rows) == 0 {
 		return nil, errUnauthorized
 	}
-	u := UserFromRecord(rows[0])
-	return &u, nil
+	return a.Grants.Bind(UserFromRecord(rows[0])), nil
 }
 
 func (a *Service) register(w http.ResponseWriter, r *http.Request) {

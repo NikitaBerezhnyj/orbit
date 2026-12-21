@@ -33,12 +33,12 @@ For handlers that read input and return JSON, see [typed routes](/orbit/guides/t
 
 ## Database access
 
-`c.DB` is a query builder over SQLite with parameterised SQL:
+`c.DB` is an `orbit.DB`, a query builder with parameterised SQL. It has only the methods below; connection management and schema changes belong to Orbit.
 
-- `Select(ctx, table, store.Query{...})`, `Count(ctx, table, filter)`
+- `Select(ctx, table, orbit.Query{...})`, `Count(ctx, table, filter)`
 - `Insert(ctx, table, record)`, `Update(ctx, table, filter, record)`, `Delete(ctx, table, filter)`
 - `Exec(ctx, sql, args...)` and `Rows(ctx, sql, args...)` for raw SQL with placeholders
-- `Tx(ctx, func(*Tx) error)` for transactions
+- `Tx(ctx, func(orbit.DB) error)` for transactions; inside a hook it joins the hook's transaction
 - `Raw()` returns the underlying `*sql.DB`
 
 Always pass values as arguments, never build SQL by concatenating input.

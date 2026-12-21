@@ -21,14 +21,14 @@ app.Roles(Admin, Editor, Reader)
 app.DefaultRole(Reader)
 app.Permissions(Publish, Pin)
 
-Admin.Grant(Publish, Pin)
-Editor.Grant(Publish)
+app.Grant(Admin, Publish, Pin)
+app.Grant(Editor, Publish)
 ```
 
 Use the permission in a rule or a hook:
 
 ```go
-app.Create("posts", func(c *orbit.Ctx) bool { return c.User.Can(Publish) })
+app.CreateRule("posts", func(c *orbit.Ctx) bool { return c.User.Can(Publish) })
 
 app.BeforeCreate("posts", func(c *orbit.Ctx, _ *orbit.Record) error {
 	if !c.User.Can(Pin) {
@@ -44,4 +44,4 @@ app.BeforeCreate("posts", func(c *orbit.Ctx, _ *orbit.Record) error {
 
 - Permissions and grants live in code only. There is no table and no migration.
 - Granting a permission that was not declared with `app.Permissions`, or granting to a role that was not declared with `app.Roles`, stops startup with an error.
-- Grants are kept for the whole process, so call `Grant` once at startup.
+- Grants belong to the App, so two Apps in one process do not share them. Call `app.Grant` at startup.

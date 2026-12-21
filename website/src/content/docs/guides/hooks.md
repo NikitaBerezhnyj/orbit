@@ -33,7 +33,7 @@ What the record contains:
 - BeforeUpdate: the existing row merged with the patch. Only changed columns are written, and `id` never is.
 - BeforeDelete: the existing row.
 
-`c.DB` inside a before hook is bound to the transaction, so queries in the hook are part of it.
+`c.DB` inside a before hook is an `orbit.DB` bound to the transaction, so queries in the hook are part of it, and `c.DB.Tx` joins it.
 
 ## After hooks
 

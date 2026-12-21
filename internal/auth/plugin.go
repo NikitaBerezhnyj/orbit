@@ -33,8 +33,7 @@ func (a *Service) FindUser(ctx context.Context, field string, value any) (*User,
 	if len(rows) == 0 {
 		return nil, ErrUserNotFound
 	}
-	u := UserFromRecord(rows[0])
-	return &u, nil
+	return a.Grants.Bind(UserFromRecord(rows[0])), nil
 }
 
 // CreateUser inserts a user without a password and with the default role. fields
@@ -62,8 +61,7 @@ func (a *Service) CreateUser(ctx context.Context, fields map[string]any) (*User,
 	if err := a.Store.Insert(ctx, UsersCollection, rec); err != nil {
 		return nil, err
 	}
-	u := UserFromRecord(rec)
-	return &u, nil
+	return a.Grants.Bind(UserFromRecord(rec)), nil
 }
 
 // MarkVerified sets the verified flag of a user.

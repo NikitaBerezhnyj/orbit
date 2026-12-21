@@ -124,8 +124,8 @@ func TestCORSCodeWinsOverEnvironment(t *testing.T) {
 func TestCORSHeadersOnStreamAndFile(t *testing.T) {
 	app := corsApp(t, config{CORSOrigins: []string{"https://a.example"}})
 	app.Collection("docs", Fields{"scan": File()})
-	app.Read("docs", func(*Ctx) Filter { return Allow() })
-	app.Create("docs", func(*Ctx) bool { return true })
+	app.ReadRule("docs", func(*Ctx) Filter { return Allow() })
+	app.CreateRule("docs", func(*Ctx) bool { return true })
 	app.Storage(&memStorage{files: map[string]string{}})
 	stop, err := app.Start(context.Background())
 	if err != nil {

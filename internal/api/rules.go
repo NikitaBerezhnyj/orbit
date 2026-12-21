@@ -14,7 +14,7 @@ import (
 type Ctx struct {
 	User    *auth.User
 	Request *http.Request
-	DB      *store.Store
+	DB      DB
 	Storage storage.Storage
 }
 
@@ -99,6 +99,6 @@ func (r *Rules) AllowCreate(collection string, c *Ctx) bool {
 // inTx returns a copy of c whose DB runs inside tx.
 func (c *Ctx) inTx(tx *store.Tx) *Ctx {
 	cc := *c
-	cc.DB = tx.Store
+	cc.DB = storeDB{tx.Store, true}
 	return &cc
 }

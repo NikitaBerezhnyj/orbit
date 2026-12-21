@@ -22,7 +22,7 @@ func (rc *Records) serveFile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	c := &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: rc.store, Storage: rc.Storage}
+	c := &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: NewDB(rc.store), Storage: rc.Storage}
 	filter, ok := rc.rules.Filter(Read, col.Name, c, store.Eq("id", r.PathValue("id")))
 	if !ok {
 		denied(w, c)

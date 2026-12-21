@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/NikitaBerezhnyj/orbit"
+	"github.com/NikitaBerezhnyj/orbit/internal/api"
 	"github.com/NikitaBerezhnyj/orbit/internal/store"
 )
 
@@ -106,4 +107,4 @@ func text(v any) string {
 	return ""
 }
 
-func orbitDB(r *http.Request) *store.Store { return orbit.CtxFrom(r).DB }
+func orbitDB(r *http.Request) *store.Store { return api.StoreOf(orbit.CtxFrom(r).DB) }

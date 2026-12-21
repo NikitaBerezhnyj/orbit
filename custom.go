@@ -12,7 +12,7 @@ type ctxKey struct{}
 
 func (a *App) withCtx(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c := &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: a.store, Storage: a.storage}
+		c := &Ctx{User: auth.FromContext(r.Context()), Request: r, DB: api.NewDB(a.store), Storage: a.storage}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, (*api.Ctx)(c))))
 	})
 }

@@ -64,7 +64,7 @@ GET /api/collections/posts/records?expand=owner_id
 A field path with a dot follows relations. It works in rules and in the query string, at most two hops deep:
 
 ```go
-app.Read("posts", func(*orbit.Ctx) orbit.Filter {
+app.ReadRule("posts", func(*orbit.Ctx) orbit.Filter {
 	return orbit.Eq("owner_id.verified", true)
 })
 ```
