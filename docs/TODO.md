@@ -306,7 +306,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: oauth plugin
 
-- [ ] feat: add the OAuth plugin core and the generic OAuth 2.0 provider
+- [x] feat: add the OAuth plugin core and the generic OAuth 2.0 provider
   - Do: `plugins/oauth` with `oauth.New(oauth.Config{RedirectURLs, Providers})` as an `orbit.Plugin`, and `oauth.Custom(Name, ClientID, ClientSecret, AuthURL, TokenURL, UserInfoURL, Scopes, Map)` per docs/SPEC.md (OAuth). `GET /api/auth/oauth/{provider}?redirect=<url>&challenge=<S256 challenge>` accepts only a `redirect` that equals an entry of `RedirectURLs` (400 otherwise, never an open redirect) and a challenge; it stores a hashed single-use state (10 minutes, in the database so several instances work) with the provider PKCE verifier and nonce, sets an `HttpOnly`, `Secure` (not on plain-HTTP localhost), `SameSite=Lax` binding cookie and answers 302 to the provider with `state`, `code_challenge` (S256) and `redirect_uri`. `GET /api/auth/oauth/{provider}/callback` rejects a missing, reused, expired or cookie-mismatched state, exchanges the code with the PKCE verifier and the client secret, reads the profile from `UserInfoURL`, and redirects to the stored `redirect` with `?error=<code>` on any provider error. Secrets and tokens are never logged or put in a URL.
   - Done when: tests with a fake provider cover the full redirect, a tampered or reused or expired state, a cookie from another browser, an unlisted redirect, a provider error, and that the PKCE verifier reaches the token endpoint.
   - Check: `go test ./plugins/...`

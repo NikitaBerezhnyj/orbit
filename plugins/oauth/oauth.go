@@ -1,0 +1,106 @@
+// Package oauth adds social login to an Orbit app with the OAuth 2.0 authorization code flow and PKCE.
+package oauth
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/NikitaBerezhnyj/orbit"
+)
+
+// Profile is the JSON document a provider returns for the signed-in user.
+type Profile map[string]any
+
+// Config configures the plugin. RedirectURLs is the allowlist of frontend URLs the
+// browser may be sent back to; Providers are the enabled login providers.
+type Config struct {
+	RedirectURLs []string
+	Providers    []Provider
+}
+
+// Provider is an OAuth 2.0 login provider. Use Custom for one without a built-in.
+type Provider interface {
+	spec() Custom
+}
+
+// Custom is a generic OAuth 2.0 provider. Map turns the provider's profile into
+// values for custom user fields; it may be nil.
+type Custom struct {
+	Name         string
+	ClientID     string
+	ClientSecret string
+	AuthURL      string
+	TokenURL     string
+	UserInfoURL  string
+	Scopes       []string
+	Map          func(Profile) map[string]any
+}
+
+func (c Custom) spec() Custom { return c }
+
+// Plugin is the OAuth login plugin. Register it with app.Use.
+type Plugin struct {
+	cfg       Config
+	app       *orbit.App
+	providers map[string]Custom
+	client    *http.Client
+	now       func() time.Time
+
+	mu    sync.Mutex
+	ready bool
+}
+
+var _ orbit.Plugin = (*Plugin)(nil)
+
+func New(cfg Config) *Plugin {
+	return &Plugin{cfg: cfg, client: &http.Client{Timeout: 10 * time.Second}, now: time.Now}
+}
+
+var providerName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+
+func (p *Plugin) Install(app *orbit.App) error {
+	if len(p.cfg.RedirectURLs) == 0 {
+		return errors.New("oauth: RedirectURLs is required")
+	}
+	for _, r := range p.cfg.RedirectURLs {
+		if !absoluteURL(r) {
+			return fmt.Errorf("oauth: redirect URL %q must be an absolute http or https URL", r)
+		}
+	}
+	if len(p.cfg.Providers) == 0 {
+		return errors.New("oauth: at least one provider is required")
+	}
+	p.providers = map[string]Custom{}
+	for _, pr := range p.cfg.Providers {
+		c := pr.spec()
+		if !providerName.MatchString(c.Name) {
+			return fmt.Errorf("oauth: provider name %q must be lowercase letters, digits, - or _", c.Name)
+		}
+		if _, dup := p.providers[c.Name]; dup {
+			return fmt.Errorf("oauth: provider %q configured twice", c.Name)
+		}
+		if c.ClientID == "" || c.ClientSecret == "" {
+			return fmt.Errorf("oauth: provider %q needs ClientID and ClientSecret", c.Name)
+		}
+		for _, u := range []string{c.AuthURL, c.TokenURL, c.UserInfoURL} {
+			if !absoluteURL(u) {
+				return fmt.Errorf("oauth: provider %q needs absolute AuthURL, TokenURL and UserInfoURL", c.Name)
+			}
+		}
+		p.providers[c.Name] = c
+	}
+	p.app = app
+	app.HandleFunc("GET /api/auth/oauth/{provider}", p.start)
+	app.HandleFunc("GET /api/auth/oauth/{provider}/callback", p.callback)
+	return nil
+}
+
+func absoluteURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Host != "" && (u.Scheme == "http" || u.Scheme == "https")
+}
