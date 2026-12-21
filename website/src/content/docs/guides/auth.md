@@ -68,6 +68,10 @@ Send the access token as `Authorization: Bearer <access_token>`. A request witho
 - Logout takes effect immediately: access tokens of a revoked session are rejected.
 - All `/api/auth/*` routes are [rate limited](/orbit/guides/rate-limiting/) and answer 429 over the limit.
 
+## Social login
+
+Users can also sign in with Google, GitHub and others through the [OAuth plugin](/orbit/guides/oauth/). Such users have no password.
+
 ## Promoting a user
 
 v0.1 has no API to change a role. Promote a user from your own code, for example from a custom route using `c.DB`, or directly in the database.

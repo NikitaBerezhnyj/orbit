@@ -10,7 +10,7 @@ Orbit generates an OpenAPI document from your code:
 - `GET /api/openapi.json` is the specification.
 - `GET /api/docs` is a Swagger UI page for it. It loads its assets from a CDN, so the browser needs internet access.
 
-The document lists the collections (fields, types, required, relations, `expand`), the auth endpoints and every [typed route](/orbit/guides/typed-routes/), with schemas taken from the Go types. Collections with [file fields](/orbit/guides/files/) get a `multipart/form-data` body next to the JSON one (files as `binary`), and `GET /api/files/{collection}/{id}/{field}` is listed. `Upload` routes are described as multipart forms and `Download` routes as binary responses. The [realtime](/orbit/guides/realtime/) stream and ticket endpoints are always listed. Rules are not described. The document is built at startup, so routes added after start are not in it.
+The document lists the collections (fields, types, required, relations, `expand`), the auth endpoints and every [typed route](/orbit/guides/typed-routes/), with schemas taken from the Go types. Collections with [file fields](/orbit/guides/files/) get a `multipart/form-data` body next to the JSON one (files as `binary`), and `GET /api/files/{collection}/{id}/{field}` is listed. `Upload` routes are described as multipart forms and `Download` routes as binary responses. The [OAuth](/orbit/guides/oauth/) routes are listed when the plugin is installed. The [realtime](/orbit/guides/realtime/) stream and ticket endpoints are always listed. Rules are not described. The document is built at startup, so routes added after start are not in it.
 
 ## When it is on
 

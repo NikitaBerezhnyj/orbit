@@ -13,7 +13,7 @@ sidebar:
 | `DB_URL`      | `sqlite:./orbit.db`      | database, see [Databases](/orbit/guides/databases/): `sqlite:<path>`, `sqlite::memory:`, `postgres://...` |
 | `JWT_SECRET`  | none                     | required, at least 32 characters, signs access tokens |
 | `ENV`         | `development`            | `development` or `production` |
-| `APP_URL`     | `http://localhost:<PORT>` | base URL of your frontend, used in links in [reset and verification mails](/orbit/guides/mail/) |
+| `APP_URL`     | `http://localhost:<PORT>` | base URL of your frontend, used in links in [reset and verification mails](/orbit/guides/mail/) and, with `/api/auth/oauth/<provider>/callback`, as the callback URL of [OAuth login](/orbit/guides/oauth/) |
 | `STORAGE_PATH` | `./orbit-files`        | directory for uploaded files on local disk, see [File fields and storage](/orbit/guides/files/) |
 | `SMTP_HOST`   | none                     | SMTP server; without it mail is logged in development and disabled in production |
 | `SMTP_PORT`   | `587`                    | SMTP port (STARTTLS) |
