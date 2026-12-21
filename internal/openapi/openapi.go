@@ -92,6 +92,7 @@ func Build(in Input) map[string]any {
 	if hasFiles {
 		filesPath(add)
 	}
+	healthPaths(add)
 	authPaths(add)
 	realtimePaths(add)
 	for _, r := range in.Routes {
@@ -323,6 +324,22 @@ func filesPath(add func(path, method string, op object)) {
 			"200": object{"description": "the file", "content": object{"application/octet-stream": object{"schema": binary}}},
 			"404": errorResponse("not found"),
 		},
+	})
+}
+
+func healthPaths(add func(path, method string, op object)) {
+	status := func(v string) object {
+		return response("status", object{"type": "object", "required": []string{"status"}, "properties": object{"status": object{"type": "string", "enum": []string{v}}}})
+	}
+	add("/health", "GET", object{
+		"summary":   "Liveness check: the process answers",
+		"tags":      []string{"health"},
+		"responses": object{"200": status("ok")},
+	})
+	add("/ready", "GET", object{
+		"summary":   "Readiness check: the database answers a ping within 2 seconds",
+		"tags":      []string{"health"},
+		"responses": object{"200": status("ok"), "503": status("unavailable")},
 	})
 }
 

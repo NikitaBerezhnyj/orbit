@@ -384,7 +384,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: server hardening
 
-- [ ] feat: add server timeouts and a readiness endpoint
+- [x] feat: add server timeouts and a readiness endpoint
   - Do: `ReadTimeout` 5 minutes and `IdleTimeout` 2 minutes on the `http.Server` in `App.serve`, no `WriteTimeout`. `GET /ready` pings the database with a 2 second timeout, 200 `{"status":"ok"}` or 503 `{"status":"unavailable"}`, never the error text; add it to OpenAPI next to `/health`.
   - Done when: tests cover `/ready` with a working and a closed store, and the OpenAPI path.
   - Check: `go build ./... && go vet ./... && go test ./...`

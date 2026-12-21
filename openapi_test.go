@@ -57,12 +57,12 @@ func TestOpenAPIListsCollectionsRoutesAndDocumentedHandlers(t *testing.T) {
 		t.Fatalf("status %d", res.code)
 	}
 	paths := res.paths(t)
-	for _, p := range []string{"/api/collections/posts/records", "/api/auth/login", "/api/posts/{id}/publish", "/shown"} {
+	for _, p := range []string{"/api/collections/posts/records", "/api/auth/login", "/api/posts/{id}/publish", "/shown", "/health", "/ready"} {
 		if paths[p] == nil {
 			t.Errorf("%s missing", p)
 		}
 	}
-	if paths["/hidden"] != nil || paths["/health"] != nil {
+	if paths["/hidden"] != nil {
 		t.Error("an undocumented route is listed")
 	}
 	if paths["/api/posts/{id}/publish"]["post"].(map[string]any)["summary"] != "Publish" {
