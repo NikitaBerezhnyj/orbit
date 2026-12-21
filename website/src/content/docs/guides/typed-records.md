@@ -22,7 +22,7 @@ Struct fields map to collection fields by an `orbit:"name"` tag, or else by the 
 
 ## Operations
 
-All operations take the `*orbit.Ctx` and use `c.DB`, so inside a hook they join its transaction. They validate input like the REST API but skip rules and hooks, like `c.DB`.
+All operations take the `*orbit.Ctx` and use `c.DB` (an `orbit.DB`), so inside a hook they join its transaction. They validate input like the REST API but skip rules and hooks, like `c.DB`.
 
 ```go
 p, err := posts.Get(c, id)

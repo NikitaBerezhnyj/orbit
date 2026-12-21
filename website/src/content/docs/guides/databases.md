@@ -29,7 +29,7 @@ Rules, filters, the records API, hooks, auth and migrations behave identically o
 
 ## Raw SQL
 
-`c.DB.Raw()` is the plain `*sql.DB`. Raw SQL is not translated, so it must use the active database's syntax: `?` placeholders on SQLite, `$1` on PostgreSQL. Code that must run on both should avoid raw SQL. Inside a hook, `c.DB` is bound to the hook's transaction; do not use `Raw()` there on an in-memory database, it can deadlock.
+`c.DB.Raw()` is the plain `*sql.DB`. Raw SQL is not translated, so it must use the active database's syntax: `?` placeholders on SQLite, `$1` on PostgreSQL. Code that must run on both should avoid raw SQL. Inside a hook, `c.DB` (an `orbit.DB`) is bound to the hook's transaction; do not use `Raw()` there on an in-memory database, it can deadlock.
 
 ## Moving data between databases
 
