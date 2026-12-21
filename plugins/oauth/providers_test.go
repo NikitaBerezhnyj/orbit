@@ -119,3 +119,61 @@ func TestGitLabBaseURL(t *testing.T) {
 		t.Fatalf("default: %s", d.AuthURL)
 	}
 }
+
+func githubServer(t *testing.T, user map[string]any, emails any) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok" {
+			http.Error(w, "bad", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/user":
+			json.NewEncoder(w).Encode(user)
+		case "/user/emails":
+			json.NewEncoder(w).Encode(emails)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestGitHubProfile(t *testing.T) {
+	user := func(email any) map[string]any {
+		return map[string]any{"id": 42, "login": "ann", "name": nil, "email": email, "avatar_url": "https://img/a.png"}
+	}
+	list := func(primary, verified bool) []map[string]any {
+		return []map[string]any{
+			{"email": "other@example.com", "primary": false, "verified": true},
+			{"email": "Ann@Example.com", "primary": primary, "verified": verified},
+		}
+	}
+	cases := []struct {
+		name      string
+		user      map[string]any
+		emails    any
+		want      string
+		wantValid bool
+	}{
+		{"public email", user("ann@example.com"), list(true, true), "ann@example.com", true},
+		{"private email", user(nil), list(true, true), "ann@example.com", true},
+		{"unverified primary", user(nil), list(true, false), "", false},
+		{"no verified email", user(nil), []map[string]any{{"email": "x@example.com", "primary": false, "verified": true}}, "", false},
+		{"emails unavailable", user(nil), map[string]any{"message": "Not Found"}, "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := githubServer(t, c.user, c.emails)
+			prof := readProfile(t, GitHub(Credentials{"id", "sec"}), srv.URL+"/user")
+			if prof.subject() != "42" || prof["name"] != "ann" || prof["avatar"] != "https://img/a.png" {
+				t.Fatalf("profile = %v", prof)
+			}
+			email, ok := prof.email()
+			if email != c.want || ok != c.wantValid {
+				t.Fatalf("email %q verified %v, want %q %v", email, ok, c.want, c.wantValid)
+			}
+		})
+	}
+}
