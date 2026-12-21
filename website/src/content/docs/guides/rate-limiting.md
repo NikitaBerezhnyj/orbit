@@ -5,9 +5,9 @@ sidebar:
   order: 8
 ---
 
-Orbit limits requests with an in-memory token bucket per client IP and group. A group has a name, a limit and route patterns. Over the limit, the API answers 429 with a `Retry-After` header. Stale buckets are dropped, so memory stays bounded.
+Orbit limits requests with an in-memory token bucket per client IP and group. A group has a name, a limit and route patterns; you declare it with `app.RateLimit(group, n, per, patterns...)`. Over the limit, the API answers 429 with a `Retry-After` header. Stale buckets are dropped, so memory stays bounded.
 
-The built-in group `orbit.RateLimitAuth` (`"auth"`) covers `/api/auth/` with 10 requests per minute. Change its limit before `Run`; it takes no patterns:
+The built-in group `orbit.RateLimitAuth` (`"auth"`) covers `/api/auth/` (login, register, password reset, [account management](/orbit/guides/auth/#account-management) and OAuth) with 10 requests per minute. Change its limit before `Run`; it takes no patterns:
 
 ```go
 app.RateLimit(orbit.RateLimitAuth, 30, time.Minute)
