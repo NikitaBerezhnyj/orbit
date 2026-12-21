@@ -1,6 +1,6 @@
 # TODO
 
-Plan for v0.1 to v0.4. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY.md and docs/adr/ before starting a task. The check for every Go task is at least `go build ./... && go vet ./... && go test ./...`.
+Plan for v0.1 to v0.6. Later versions: docs/ROADMAP.md. Read docs/SPEC.md, docs/GLOSSARY.md and docs/adr/ before starting a task. The check for every Go task is at least `go build ./... && go vet ./... && go test ./...`.
 
 ## chore: reset to the library skeleton
 
@@ -362,4 +362,73 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 - [x] chore: bump the version to 0.5.0
   - Do: set `VERSION` to `0.5.0`. Remove v0.5 from docs/ROADMAP.md and make the SPEC "Current state" say v0.5 is released.
   - Done when: `VERSION` is `0.5.0`.
+  - Check: `go build ./... && go vet ./...`
+
+## feat: cors
+
+- [ ] feat: add optional CORS
+  - Do: per docs/SPEC.md (v0.6), a middleware in `internal/api` (or a small `internal/cors`) wrapping everything so preflight is answered before auth and rate limiting. `CORS_ORIGINS` in `Config` and `app.CORS(orbit.CORSConfig{Origins, Credentials})` in package `orbit`; the code setting wins over the environment. Disabled when no origins are set: no header at all. Credentials with `*` is an error from `Start`. Add `CORS_ORIGINS` to `.env.example` in the scaffold as a commented line.
+  - Done when: tests cover disabled (no headers), a listed and an unlisted origin, `*`, preflight with requested headers and no auth, `Vary: Origin`, credentials with `*` failing, and headers on an SSE and a file response.
+  - Check: `go build ./... && go vet ./... && go test ./...`
+
+## feat: rate limit groups
+
+- [ ] feat: replace the auth-only rate limit with named groups
+  - Do: `internal/ratelimit` keeps one limiter per group, keyed by client IP and group. A group matches requests with a private `http.ServeMux` built from its patterns, so the syntax is the `net/http` one; a request is counted once per matching group. Package `orbit` gets `app.RateLimit(group string, n int, per time.Duration, patterns ...string)` and `const RateLimitAuth = "auth"`: the auth group exists by default with `/api/auth/` and 10 per minute and takes no patterns; any other group without patterns panics like other invalid declarations. `n <= 0` disables a group. Remove the old `RateLimit(n, per)` form and update its callers, tests and docs.
+  - Done when: tests with a fake clock cover the default auth limit, changing and disabling it, a custom group with a method pattern and a subtree pattern, one bucket for different ids in a path, a request matching two groups, a pattern-less custom group panicking, and 429 with `Retry-After`.
+  - Check: `go test ./internal/ratelimit/... ./...`
+- [ ] fix: take the last `X-Forwarded-For` address behind a trusted proxy
+  - Do: with `TRUST_PROXY=true` use the last entry of `X-Forwarded-For` instead of the first; fall back to the connection address when the header is empty.
+  - Done when: a test sends a forged first entry plus a proxy-added last entry and the limiter keys on the last one.
+  - Check: `go test ./internal/ratelimit/...`
+
+## feat: server hardening
+
+- [ ] feat: add server timeouts and a readiness endpoint
+  - Do: `ReadTimeout` 5 minutes and `IdleTimeout` 2 minutes on the `http.Server` in `App.serve`, no `WriteTimeout`. `GET /ready` pings the database with a 2 second timeout, 200 `{"status":"ok"}` or 503 `{"status":"unavailable"}`, never the error text; add it to OpenAPI next to `/health`.
+  - Done when: tests cover `/ready` with a working and a closed store, and the OpenAPI path.
+  - Check: `go build ./... && go vet ./... && go test ./...`
+
+## feat: account management
+
+- [ ] feat: change password
+  - Do: `POST /api/auth/change-password` per docs/SPEC.md (v0.6) in `internal/auth`: requires the access token, verifies `current_password` in constant time (unless the user has no password), applies the same password rules as registration, hashes with argon2id, deletes every session of the user except the current one. Wrong current password is 400 with the same text as a failed login. Describe it in OpenAPI.
+  - Done when: tests cover success, wrong current password, weak new password, other sessions and their refresh tokens dying while the current one survives, a passwordless user setting a first password, and 401 without a token.
+  - Check: `go test ./internal/auth/... ./internal/openapi/...`
+- [ ] feat: change email
+  - Do: `POST /api/auth/change-email` and `POST /api/auth/confirm-email-change` per docs/SPEC.md (v0.6), using the Mailer, a token purpose `change_email` that carries the new address, 24 hours, single use, stored hashed. The request always answers 200. Confirming sets the address, marks it verified, revokes the other sessions and answers the generic 400 when the address was taken meanwhile. Describe both in OpenAPI.
+  - Done when: tests cover success, an address that is already taken (same response as a free one on request, generic 400 on confirm), an expired and a reused token, a wrong purpose token, a wrong password, and sessions after confirmation.
+  - Check: `go test ./internal/auth/... ./internal/openapi/...`
+- [ ] feat: delete own account
+  - Do: `DELETE /api/auth/me` per docs/SPEC.md (v0.6): verifies `password` unless the user has none, then deletes the user, sessions, refresh tokens, reset and verification tokens and OAuth identities in one transaction; a `Restrict` relation to the user answers 409 and changes nothing; the file fields of the user's own record are removed from storage after commit. Run no user hooks other than the `users` delete hooks. Describe it in OpenAPI.
+  - Done when: tests cover success, wrong password, a passwordless user, a `Restrict` relation (409, user kept), `Cascade` and `SetNull` relations, a `users` BeforeDelete hook that aborts, and that the old access token stops working.
+  - Check: `go test ./...`
+
+## refactor: public api audit
+
+- [ ] refactor: audit the exported API of orbit and plugins
+  - Do: list every exported name of package `orbit` and `plugins/*` (`go doc -all`) and review it against docs/SPEC.md (v0.6): internal types exposed other than as aliases, names that should be unexported, inconsistent naming or signatures, and anything a plugin cannot do through the public API alone (own listener, database access, issuing sessions, a gRPC-style plugin as the test case; write a throwaway test, do not commit it). Write the findings into the chat as a numbered list with a recommendation each and stop; change no code in this task.
+  - Done when: the owner has the list and has decided each item.
+  - Check: none
+- [ ] refactor: apply the approved audit findings
+  - Do: make the changes the owner approved, update docs and `examples/blog`, keep each finding in its own commit.
+  - Done when: the approved list is empty and `Ctx.DB` is decided one way or the other.
+  - Check: `go build ./... && go vet ./... && go test ./...`
+
+## chore: ci checks
+
+- [ ] chore: run race, staticcheck and govulncheck in CI
+  - Do: in `.github/workflows/release.yml`, `go test -race ./...` (its own step; CGO is available on the runner), `staticcheck ./...` and `govulncheck ./...` installed with `go install` at a pinned version. Fix what they report, or suppress a finding only with a comment saying why.
+  - Done when: the workflow passes with all three, and the findings fixed are listed in the commit subjects.
+  - Check: `go vet ./... && go test -race ./...`
+
+## docs: v0.6 documentation and release
+
+- [ ] docs: update the website and README for v0.6
+  - Do: pages or sections for CORS, rate limit groups (replace the old rate limiting page content), account management endpoints, readiness and timeouts, the backup note (SQLite `.backup` or `VACUUM INTO`, PostgreSQL `pg_dump`), the configuration reference (`CORS_ORIGINS`), OpenAPI additions, roadmap page from docs/ROADMAP.md (also fix its v1.0 list to match). A short compatibility paragraph in README and on the introduction page: semantic versioning, public API is package `orbit` and `plugins/*`, `internal/` is not covered. Every code sample is checked against the real API or `examples/blog`.
+  - Done when: the site builds and no page shows the old `app.RateLimit(n, per)` form.
+  - Check: `npm --prefix website install && npm --prefix website run build`
+- [ ] chore: bump the version to 0.6.0
+  - Do: set `VERSION` to `0.6.0`. Mark v0.6 as released in docs/ROADMAP.md and the SPEC "Current state".
+  - Done when: `VERSION` is `0.6.0`.
   - Check: `go build ./... && go vet ./...`
