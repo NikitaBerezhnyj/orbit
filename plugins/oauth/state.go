@@ -19,7 +19,7 @@ const (
 )
 
 type flowState struct {
-	Provider, Redirect, Challenge, Verifier, Nonce, Binding string
+	Provider, Redirect, Challenge, Verifier, Nonce, Binding, UserID string
 }
 
 func randomToken() (string, error) {
@@ -42,7 +42,7 @@ func (p *Plugin) ensureTable(ctx context.Context, db *store.Store) error {
 		return nil
 	}
 	for _, ddl := range []string{
-		`CREATE TABLE IF NOT EXISTS ` + stateTable + ` (hash TEXT PRIMARY KEY, provider TEXT NOT NULL, redirect TEXT NOT NULL, challenge TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, binding_hash TEXT NOT NULL, expires_at TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS ` + stateTable + ` (hash TEXT PRIMARY KEY, provider TEXT NOT NULL, redirect TEXT NOT NULL, challenge TEXT NOT NULL, verifier TEXT NOT NULL, nonce TEXT NOT NULL, binding_hash TEXT NOT NULL, user_id TEXT NOT NULL, expires_at TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS ` + identityTable + ` (provider TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL, profile TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (provider, subject))`,
 		`CREATE TABLE IF NOT EXISTS ` + codeTable + ` (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, is_new INTEGER NOT NULL, profile TEXT NOT NULL, challenge TEXT NOT NULL, expires_at TEXT NOT NULL)`,
 	} {
@@ -66,7 +66,7 @@ func (p *Plugin) saveState(ctx context.Context, db *store.Store, state string, s
 	return db.Insert(ctx, stateTable, orbit.Record{
 		"hash": hashToken(state), "provider": st.Provider, "redirect": st.Redirect,
 		"challenge": st.Challenge, "verifier": st.Verifier, "nonce": st.Nonce,
-		"binding_hash": hashToken(st.Binding), "expires_at": now.Add(stateTTL).Format(time.RFC3339Nano),
+		"binding_hash": hashToken(st.Binding), "user_id": st.UserID, "expires_at": now.Add(stateTTL).Format(time.RFC3339Nano),
 	})
 }
 
@@ -92,7 +92,7 @@ func (p *Plugin) takeState(ctx context.Context, db *store.Store, state string) (
 	}
 	return flowState{
 		Provider: text(r["provider"]), Redirect: text(r["redirect"]), Challenge: text(r["challenge"]),
-		Verifier: text(r["verifier"]), Nonce: text(r["nonce"]), Binding: text(r["binding_hash"]),
+		Verifier: text(r["verifier"]), Nonce: text(r["nonce"]), Binding: text(r["binding_hash"]), UserID: text(r["user_id"]),
 	}, true, nil
 }
 
