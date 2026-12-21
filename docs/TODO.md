@@ -333,7 +333,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `oauth.GitHub` reading `/user` and, because the email can be private, `/user/emails`: only the primary verified address is used, none is `?error=email_required`. Document the GitHub App versus OAuth App difference in docs/PROGRESS.md if it matters.
   - Done when: tests cover a public email, a private email taken from `/user/emails`, an unverified primary email, and no verified email.
   - Check: `go test ./plugins/...`
-- [ ] feat: add Sign in with Apple
+- [x] feat: add Sign in with Apple
   - Do: `oauth.Apple(Config{ClientID, TeamID, KeyID, PrivateKey})`: the client secret is an ES256 JWT built from the private key and refreshed before it expires (at most 6 months), the profile comes from the ID token (OIDC task), the callback also accepts `POST` with `response_mode=form_post` and the binding cookie uses `SameSite=None; Secure` for that provider, the name sent only on the first login is read from the `user` form field and saved. Apple's private relay email is treated as a normal verified email.
   - Done when: tests cover the generated client secret (header, claims, signature), a form_post callback, the first-login name, and a second login without a name.
   - Check: `go test ./plugins/...`
