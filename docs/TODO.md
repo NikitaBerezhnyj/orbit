@@ -404,17 +404,6 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Done when: tests cover success, wrong password, a passwordless user, a `Restrict` relation (409, user kept), `Cascade` and `SetNull` relations, a `users` BeforeDelete hook that aborts, and that the old access token stops working.
   - Check: `go test ./...`
 
-## refactor: public api audit
-
-- [ ] refactor: audit the exported API of orbit and plugins
-  - Do: list every exported name of package `orbit` and `plugins/*` (`go doc -all`) and review it against docs/SPEC.md (v0.6): internal types exposed other than as aliases, names that should be unexported, inconsistent naming or signatures, and anything a plugin cannot do through the public API alone (own listener, database access, issuing sessions, a gRPC-style plugin as the test case; write a throwaway test, do not commit it). Write the findings into the chat as a numbered list with a recommendation each and stop; change no code in this task.
-  - Done when: the owner has the list and has decided each item.
-  - Check: none
-- [ ] refactor: apply the approved audit findings
-  - Do: make the changes the owner approved, update docs and `examples/blog`, keep each finding in its own commit.
-  - Done when: the approved list is empty and `Ctx.DB` is decided one way or the other.
-  - Check: `go build ./... && go vet ./... && go test ./...`
-
 ## chore: ci checks
 
 - [ ] chore: run race, staticcheck and govulncheck in CI
@@ -432,3 +421,16 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: set `VERSION` to `0.6.0`. Mark v0.6 as released in docs/ROADMAP.md and the SPEC "Current state".
   - Done when: `VERSION` is `0.6.0`.
   - Check: `go build ./... && go vet ./...`
+
+## refactor: public api audit
+
+Runs after the v0.6.0 release, before v1.0. The owner decides each finding in between.
+
+- [ ] refactor: audit the exported API of orbit and plugins
+  - Do: list every exported name of package `orbit` and `plugins/*` (`go doc -all`) and review it against docs/SPEC.md (v0.6): internal types exposed other than as aliases, names that should be unexported, inconsistent naming or signatures, and anything a plugin cannot do through the public API alone (own listener, database access, issuing sessions, a gRPC-style plugin as the test case; write a throwaway test, do not commit it). Write the findings into the chat as a numbered list with a recommendation each and stop; change no code in this task.
+  - Done when: the owner has the list and has decided each item.
+  - Check: none
+- [ ] refactor: apply the approved audit findings
+  - Do: make the changes the owner approved, update docs and `examples/blog`, keep each finding in its own commit.
+  - Done when: the approved list is empty and `Ctx.DB` is decided one way or the other.
+  - Check: `go build ./... && go vet ./... && go test ./...`
