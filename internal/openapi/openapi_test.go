@@ -101,7 +101,7 @@ func TestCollectionPathsAndSchemas(t *testing.T) {
 
 func TestAuthPaths(t *testing.T) {
 	doc := build(t, Input{Collections: collections(t)})
-	for _, p := range []string{"register", "login", "refresh", "logout", "forgot-password", "reset-password", "request-verification", "verify"} {
+	for _, p := range []string{"register", "login", "refresh", "logout", "forgot-password", "reset-password", "request-verification", "verify", "change-password", "change-email", "confirm-email-change"} {
 		at(t, doc, "paths", "/api/auth/"+p, "post")
 	}
 	at(t, doc, "paths", "/api/auth/me", "get", "security")

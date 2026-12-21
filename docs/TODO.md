@@ -391,15 +391,15 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: account management
 
-- [ ] feat: change password
+- [x] feat: change password
   - Do: `POST /api/auth/change-password` per docs/SPEC.md (v0.6) in `internal/auth`: requires the access token, verifies `current_password` in constant time (unless the user has no password), applies the same password rules as registration, hashes with argon2id, deletes every session of the user except the current one. Wrong current password is 400 with the same text as a failed login. Describe it in OpenAPI.
   - Done when: tests cover success, wrong current password, weak new password, other sessions and their refresh tokens dying while the current one survives, a passwordless user setting a first password, and 401 without a token.
   - Check: `go test ./internal/auth/... ./internal/openapi/...`
-- [ ] feat: change email
+- [x] feat: change email
   - Do: `POST /api/auth/change-email` and `POST /api/auth/confirm-email-change` per docs/SPEC.md (v0.6), using the Mailer, a token purpose `change_email` that carries the new address, 24 hours, single use, stored hashed. The request always answers 200. Confirming sets the address, marks it verified, revokes the other sessions and answers the generic 400 when the address was taken meanwhile. Describe both in OpenAPI.
   - Done when: tests cover success, an address that is already taken (same response as a free one on request, generic 400 on confirm), an expired and a reused token, a wrong purpose token, a wrong password, and sessions after confirmation.
   - Check: `go test ./internal/auth/... ./internal/openapi/...`
-- [ ] feat: delete own account
+- [x] feat: delete own account
   - Do: `DELETE /api/auth/me` per docs/SPEC.md (v0.6): verifies `password` unless the user has none, then deletes the user, sessions, refresh tokens, reset and verification tokens and OAuth identities in one transaction; a `Restrict` relation to the user answers 409 and changes nothing; the file fields of the user's own record are removed from storage after commit. Run no user hooks other than the `users` delete hooks. Describe it in OpenAPI.
   - Done when: tests cover success, wrong password, a passwordless user, a `Restrict` relation (409, user kept), `Cascade` and `SetNull` relations, a `users` BeforeDelete hook that aborts, and that the old access token stops working.
   - Check: `go test ./...`

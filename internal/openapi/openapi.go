@@ -407,10 +407,14 @@ func authPaths(add func(path, method string, op object)) {
 	add("/api/auth/refresh", "POST", op("Exchange a refresh token for a new session token pair", refresh, session, "200", false, unauthorized))
 	add("/api/auth/logout", "POST", op("Revoke a session", refresh, nil, "204", false, nil))
 	add("/api/auth/me", "GET", op("The signed-in user", nil, ref(usersName), "200", true, unauthorized))
+	add("/api/auth/me", "DELETE", op("Delete the signed-in user; the password is not needed for a user without one", body(nil, object{"password": str}), nil, "204", true, object{"400": errorResponse("wrong password or a hook refused"), "401": errorResponse("unauthorized"), "409": errorResponse("other records still reference this user")}))
 	add("/api/auth/forgot-password", "POST", op("Send a password reset mail", body([]string{"email"}, object{"email": str}), message, "200", false, nil))
 	add("/api/auth/reset-password", "POST", op("Set a new password with a reset token", body([]string{"token", "password"}, object{"token": str, "password": str}), message, "200", false, bad))
 	add("/api/auth/request-verification", "POST", op("Send an email verification mail", nil, message, "200", true, unauthorized))
 	add("/api/auth/verify", "POST", op("Verify an email with a token", body([]string{"token"}, object{"token": str}), message, "200", false, bad))
+	add("/api/auth/change-password", "POST", op("Change the password and end the other sessions", body([]string{"new_password"}, object{"current_password": str, "new_password": str}), message, "200", true, object{"400": errorResponse("invalid input or wrong current password"), "401": errorResponse("unauthorized")}))
+	add("/api/auth/change-email", "POST", op("Mail a confirmation link to a new email address", body([]string{"email"}, object{"email": str, "password": str}), message, "200", true, object{"400": errorResponse("invalid input or wrong password"), "401": errorResponse("unauthorized"), "404": errorResponse("mail is disabled")}))
+	add("/api/auth/confirm-email-change", "POST", op("Switch the email address with a confirmation token and end the other sessions", body([]string{"token"}, object{"token": str}), message, "200", true, object{"400": errorResponse("invalid or expired token"), "401": errorResponse("unauthorized")}))
 }
 
 func (g *types) routeOperation(r Route) object {
