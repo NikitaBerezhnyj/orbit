@@ -411,6 +411,7 @@ func authPaths(add func(path, method string, op object)) {
 	add("/api/auth/reset-password", "POST", op("Set a new password with a reset token", body([]string{"token", "password"}, object{"token": str, "password": str}), message, "200", false, bad))
 	add("/api/auth/request-verification", "POST", op("Send an email verification mail", nil, message, "200", true, unauthorized))
 	add("/api/auth/verify", "POST", op("Verify an email with a token", body([]string{"token"}, object{"token": str}), message, "200", false, bad))
+	add("/api/auth/change-password", "POST", op("Change the password and end the other sessions", body([]string{"new_password"}, object{"current_password": str, "new_password": str}), message, "200", true, object{"400": errorResponse("invalid input or wrong current password"), "401": errorResponse("unauthorized")}))
 }
 
 func (g *types) routeOperation(r Route) object {

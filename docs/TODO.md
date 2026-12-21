@@ -391,7 +391,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: account management
 
-- [ ] feat: change password
+- [x] feat: change password
   - Do: `POST /api/auth/change-password` per docs/SPEC.md (v0.6) in `internal/auth`: requires the access token, verifies `current_password` in constant time (unless the user has no password), applies the same password rules as registration, hashes with argon2id, deletes every session of the user except the current one. Wrong current password is 400 with the same text as a failed login. Describe it in OpenAPI.
   - Done when: tests cover success, wrong current password, weak new password, other sessions and their refresh tokens dying while the current one survives, a passwordless user setting a first password, and 401 without a token.
   - Check: `go test ./internal/auth/... ./internal/openapi/...`
