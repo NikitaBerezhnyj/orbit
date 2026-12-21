@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"os/signal"
 	"syscall"
 	"time"
@@ -91,6 +92,9 @@ func (a *App) Collection(name string, fields Fields) {
 	}
 	a.collections = append(a.collections, c)
 }
+
+// URL returns the public base URL of the app (APP_URL), without a trailing slash.
+func (a *App) URL() string { return strings.TrimSuffix(a.cfg.AppURL, "/") }
 
 // Roles declares roles. It may be called more than once.
 func (a *App) Roles(roles ...Role) {
