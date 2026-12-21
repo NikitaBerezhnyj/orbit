@@ -17,7 +17,7 @@ import (
 	"github.com/NikitaBerezhnyj/orbit"
 )
 
-func minioConfig(t *testing.T) Config {
+func s3Config(t *testing.T) Config {
 	t.Helper()
 	endpoint := os.Getenv("ORBIT_TEST_S3_ENDPOINT")
 	access := os.Getenv("ORBIT_TEST_S3_ACCESS_KEY")
@@ -45,8 +45,8 @@ func minioConfig(t *testing.T) Config {
 	return cfg
 }
 
-func TestMinIOFileField(t *testing.T) {
-	cfg := minioConfig(t)
+func TestS3FileField(t *testing.T) {
+	cfg := s3Config(t)
 	t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
 	t.Setenv("DB_URL", "sqlite::memory:")
 	app, err := orbit.New()
