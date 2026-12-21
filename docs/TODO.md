@@ -329,7 +329,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `oauth.Google`, `oauth.Microsoft`, `oauth.GitLab`, `oauth.Discord` taking `Config{ClientID, ClientSecret}` (Microsoft also an optional tenant, default `common`; GitLab an optional base URL for self-hosted) with the right URLs, scopes and profile mapping (`id`, `email`, `email_verified`, `name`, `avatar`). Discord's email counts only when `verified` is true.
   - Done when: tests with fake endpoints cover the mapping and the verified flag of each, and Microsoft's tenant and GitLab's base URL.
   - Check: `go test ./plugins/...`
-- [ ] feat: add the GitHub provider
+- [x] feat: add the GitHub provider
   - Do: `oauth.GitHub` reading `/user` and, because the email can be private, `/user/emails`: only the primary verified address is used, none is `?error=email_required`. Document the GitHub App versus OAuth App difference in docs/PROGRESS.md if it matters.
   - Done when: tests cover a public email, a private email taken from `/user/emails`, an unverified primary email, and no verified email.
   - Check: `go test ./plugins/...`
