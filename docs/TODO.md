@@ -438,7 +438,7 @@ Result of the public API audit (decided with the owner, see docs/PROGRESS.md). E
   - Do: rename `App.Create`, `App.Read`, `App.Update`, `App.Delete` (the rule setters) so they no longer share verbs with `View.Create/Update/Delete`. Keep the signatures. Update the README, website, scaffold templates, `examples/blog`, OpenAPI text, SPEC samples and error messages that name the method.
   - Done when: `grep -rn 'app\.\(Read\|Create\|Update\|Delete\)(' ` finds nothing outside `View`, and the site builds.
   - Check: `go build ./... && go vet ./... && go test ./... && npm --prefix website run build`
-- [ ] refactor: make the builder and filter helpers real functions
+- [x] refactor: make the builder and filter helpers real functions
   - Do: `String`, `Int`, `Float`, `Bool`, `Time`, `Password`, `Relation`, `File`, `Allow`, `Deny`, `Eq`, `Ne`, `Gt`, `Gte`, `Lt`, `Lte`, `In`, `And`, `Or` become functions with a one-line doc comment each, so `go doc` shows them as functions and they cannot be reassigned. `ErrFileNotFound` and `ErrUserNotFound` stay variables.
   - Done when: `go doc orbit` lists them under `func`, and nothing else changed for callers.
   - Check: `go build ./... && go vet ./... && go test ./...`

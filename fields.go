@@ -14,16 +14,29 @@ type (
 	Permission = auth.Permission
 )
 
-var (
-	String   = schema.String
-	Int      = schema.Int
-	Float    = schema.Float
-	Bool     = schema.Bool
-	Time     = schema.Time
-	Password = schema.Password
-	Relation = schema.Relation
-	File     = schema.File
-)
+// String declares a text field.
+func String() *Field { return schema.String() }
+
+// Int declares an integer field.
+func Int() *Field { return schema.Int() }
+
+// Float declares a floating-point field.
+func Float() *Field { return schema.Float() }
+
+// Bool declares a boolean field.
+func Bool() *Field { return schema.Bool() }
+
+// Time declares a timestamp field.
+func Time() *Field { return schema.Time() }
+
+// Password declares a field stored as an argon2id hash.
+func Password() *Field { return schema.Password() }
+
+// Relation declares a reference to a record of the target collection.
+func Relation(target string) *Field { return schema.Relation(target) }
+
+// File declares a file attachment field.
+func File() *Field { return schema.File() }
 
 type OnDelete = schema.OnDelete
 
