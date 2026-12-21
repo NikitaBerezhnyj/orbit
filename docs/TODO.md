@@ -406,7 +406,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## chore: ci checks
 
-- [ ] chore: run race, staticcheck and govulncheck in CI
+- [x] chore: run race, staticcheck and govulncheck in CI
   - Do: in `.github/workflows/release.yml`, `go test -race ./...` (its own step; CGO is available on the runner), `staticcheck ./...` and `govulncheck ./...` installed with `go install` at a pinned version. Fix what they report, or suppress a finding only with a comment saying why.
   - Done when: the workflow passes with all three, and the findings fixed are listed in the commit subjects.
   - Check: `go vet ./... && go test -race ./...`
