@@ -61,7 +61,6 @@ type env struct {
 	plugin  *Plugin
 	fake    *fakeProvider
 	appURL  string
-	profile Profile
 }
 
 func setup(t *testing.T, dbURL, appURL string, opts ...func(*orbit.App)) *env {

@@ -96,6 +96,7 @@ func TestMethodAndSubtreePatterns(t *testing.T) {
 	if do("POST", "1.1.1.1:1", "/api/records").Code != 200 || do("POST", "1.1.1.1:1", "/api/records").Code != 429 {
 		t.Fatal("method pattern must limit POST")
 	}
+	//lint:ignore SA4000 each call consumes one request of the rate limit
 	if do("GET", "2.2.2.2:1", "/api/records").Code != 200 || do("GET", "2.2.2.2:1", "/api/records").Code != 200 {
 		t.Fatal("method pattern must not limit GET")
 	}

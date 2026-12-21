@@ -10,7 +10,6 @@ import (
 )
 
 type pluginFunc struct {
-	name    string
 	install func(*App) error
 }
 

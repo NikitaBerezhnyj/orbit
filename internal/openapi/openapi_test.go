@@ -126,6 +126,7 @@ type Article struct {
 	Author   Author         `json:"author"`
 	Parent   *Article       `json:"parent,omitempty"`
 	Hidden   string         `json:"-"`
+	//lint:ignore U1000 unexported field must be skipped by the schema generator
 	private  string
 	Labels   map[string]string `json:"labels,omitempty"`
 }
