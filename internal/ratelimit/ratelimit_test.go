@@ -164,8 +164,8 @@ func TestProxyHeader(t *testing.T) {
 			h.ServeHTTP(w, r)
 			return w.Code
 		}
-		do("1.1.1.1, 9.9.9.9")
-		got := do("2.2.2.2, 9.9.9.9")
+		do("6.6.6.6, 7.7.7.7")
+		got := do("6.6.6.6, 5.5.5.5")
 		want := 429
 		if trust {
 			want = 200
@@ -173,8 +173,11 @@ func TestProxyHeader(t *testing.T) {
 		if got != want {
 			t.Fatalf("trust=%v: got %d, want %d", trust, got, want)
 		}
-		if trust && do("1.1.1.1") != 429 {
-			t.Fatal("first forwarded address must identify the client")
+		if trust && do("1.1.1.1, 7.7.7.7") != 429 {
+			t.Fatal("last forwarded address must identify the client")
+		}
+		if trust && do("") != 200 {
+			t.Fatal("empty header must fall back to the connection address")
 		}
 	}
 }

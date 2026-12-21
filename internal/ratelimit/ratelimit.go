@@ -44,8 +44,8 @@ func (g *Group) matches(r *http.Request) bool {
 	return pattern != ""
 }
 
-// Limiter applies groups to requests. With trustProxy the client IP is the first
-// X-Forwarded-For address, otherwise the connection address.
+// Limiter applies groups to requests. With trustProxy the client IP is the last
+// X-Forwarded-For address (added by the nearest proxy), otherwise the connection address.
 type Limiter struct {
 	groups     []*Group
 	trustProxy bool
@@ -113,8 +113,9 @@ func (l *Limiter) Middleware(next http.Handler) http.Handler {
 
 func (l *Limiter) clientIP(r *http.Request) string {
 	if l.trustProxy {
-		if first, _, _ := strings.Cut(r.Header.Get("X-Forwarded-For"), ","); strings.TrimSpace(first) != "" {
-			return strings.TrimSpace(first)
+		xff := r.Header.Get("X-Forwarded-For")
+		if last := strings.TrimSpace(xff[strings.LastIndexByte(xff, ',')+1:]); last != "" {
+			return last
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
