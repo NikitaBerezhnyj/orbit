@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	netmail "net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 )
@@ -102,13 +104,41 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 
 func writeMessage(w io.Writer, from, to *netmail.Address, m Message) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n", from, to, mime.QEncoding.Encode("utf-8", m.Subject), time.Now().Format(time.RFC1123Z))
-	b.WriteString("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
+	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\n", from, to, mime.QEncoding.Encode("utf-8", m.Subject), time.Now().Format(time.RFC1123Z))
+	if m.Text != "" && m.HTML != "" {
+		mw := multipart.NewWriter(w)
+		fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=%s\r\n\r\n", mw.Boundary())
+		if _, err := io.WriteString(w, b.String()); err != nil {
+			return err
+		}
+		for _, p := range []struct{ typ, body string }{{"text/plain", m.Text}, {"text/html", m.HTML}} {
+			pw, err := mw.CreatePart(textproto.MIMEHeader{
+				"Content-Type":              {p.typ + "; charset=utf-8"},
+				"Content-Transfer-Encoding": {"quoted-printable"},
+			})
+			if err != nil {
+				return err
+			}
+			if err := writeQP(pw, p.body); err != nil {
+				return err
+			}
+		}
+		return mw.Close()
+	}
+	typ, body := "text/plain", m.Text
+	if m.Text == "" {
+		typ, body = "text/html", m.HTML
+	}
+	fmt.Fprintf(&b, "Content-Type: %s; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", typ)
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return err
 	}
+	return writeQP(w, body)
+}
+
+func writeQP(w io.Writer, s string) error {
 	qp := quotedprintable.NewWriter(w)
-	if _, err := io.WriteString(qp, m.Text); err != nil {
+	if _, err := io.WriteString(qp, s); err != nil {
 		return err
 	}
 	return qp.Close()

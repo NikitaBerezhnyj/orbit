@@ -65,11 +65,7 @@ func (a *Service) sendEmailChange(ctx context.Context, userID, email string) {
 		return
 	}
 	link := strings.TrimRight(a.AppURL, "/") + "/confirm-email?token=" + url.QueryEscape(token)
-	err = a.Mailer.Send(ctx, mail.Message{
-		To: email, Subject: "Confirm your new email address",
-		Text: "Open this link to confirm this address for your account. It is valid for 24 hours.\n\n" + link + "\n",
-	})
-	if err != nil {
+	if err = a.sendMail(ctx, mail.ChangeEmail, email, link, token, "24 hours"); err != nil {
 		log.Printf("auth: change-email: %v", err)
 	}
 }

@@ -40,6 +40,8 @@ type Service struct {
 	// Mailer is nil when mail is disabled; the mail endpoints then answer 404.
 	Mailer orbitmail.Mailer
 	AppURL string
+	// MailTemplates renders the auth mails; nil means the built-in texts.
+	MailTemplates orbitmail.Templates
 	// OnSessionEnd is called with the id of a session after logout or revocation.
 	OnSessionEnd func(session string)
 	// OnUserDelete runs inside the transaction that deletes a user (it may abort it by returning an error);

@@ -16,6 +16,7 @@ import (
 	"github.com/NikitaBerezhnyj/orbit/internal/api"
 	"github.com/NikitaBerezhnyj/orbit/internal/auth"
 	"github.com/NikitaBerezhnyj/orbit/internal/cors"
+	"github.com/NikitaBerezhnyj/orbit/internal/mail"
 	"github.com/NikitaBerezhnyj/orbit/internal/openapi"
 	"github.com/NikitaBerezhnyj/orbit/internal/ratelimit"
 	"github.com/NikitaBerezhnyj/orbit/internal/realtime"
@@ -45,6 +46,8 @@ type App struct {
 	grants        auth.Grants
 	hub           *realtime.Hub
 	mailer        Mailer
+	mailTemplates map[MailKind]MailTemplate
+	mailRender    mail.Templates
 	rateGroups    map[string]*ratelimit.Group
 	cors          *cors.Policy
 	plugins       []Plugin
@@ -246,6 +249,9 @@ func (a *App) Start(ctx context.Context) (stop func() error, err error) {
 	if err := a.corsPolicy().Validate(); err != nil {
 		return nil, err
 	}
+	if a.mailRender, err = mail.NewTemplates(a.mailTemplates); err != nil {
+		return nil, err
+	}
 	if err := a.openStore(); err != nil {
 		return nil, err
 	}
@@ -266,6 +272,7 @@ func (a *App) Start(ctx context.Context) (stop func() error, err error) {
 	}
 	a.startMailer()
 	a.auth.Mailer = a.mailer
+	a.auth.MailTemplates = a.mailRender
 	a.auth.AppURL = a.cfg.AppURL
 	return a.store.Close, nil
 }

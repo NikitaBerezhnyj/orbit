@@ -43,11 +43,7 @@ func (a *Service) sendReset(ctx context.Context, email string) {
 		return
 	}
 	link := strings.TrimRight(a.AppURL, "/") + "/reset-password?token=" + url.QueryEscape(token)
-	err = a.Mailer.Send(ctx, mail.Message{
-		To: email, Subject: "Reset your password",
-		Text: "Open this link to choose a new password. It is valid for one hour.\n\n" + link + "\n",
-	})
-	if err != nil {
+	if err = a.sendMail(ctx, mail.Reset, email, link, token, "1 hour"); err != nil {
 		log.Printf("auth: forgot-password: %v", err)
 	}
 }
