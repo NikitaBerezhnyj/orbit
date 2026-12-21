@@ -426,7 +426,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 Result of the public API audit (decided with the owner, see docs/PROGRESS.md). Each task is a breaking change on purpose: nobody uses 0.x yet. Update every doc, `examples/blog`, `cmd/orbit/templates` and test that uses the old form.
 
-- [ ] refactor: keep permission grants in the App instead of a global
+- [x] refactor: keep permission grants in the App instead of a global
   - Do: `app.Grant(role Role, p ...Permission)` replaces `Role.Grant`. The grants table lives in the App's auth service; a `User` built for a request keeps a reference to it, so `c.User.Can(p)` keeps working and an anonymous or nil user still holds nothing. Remove `Role.Grant`, the package-level `grants` and `ResetGrants`. Granting an undeclared permission or to an undeclared role stays a startup error. Update docs/adr/0007 (consequences) and the permissions guide.
   - Done when: a test builds two Apps in one process with different grants and each sees only its own; every old test and the example still pass.
   - Check: `go build ./... && go vet ./... && go test ./...`
