@@ -24,7 +24,7 @@ type Mailer interface {
 app.Mailer(myMailer)
 ```
 
-`orbit.Message` has `To`, `Subject` and `Text` (plain text).
+`orbit.Message` has `To`, `Subject`, `Text` (plain text) and `HTML`. To change the texts of the auth mails or send your own mail, see [Mail templates and SendMail](/orbit/guides/mail-templates/).
 
 ## Links go to your frontend
 
