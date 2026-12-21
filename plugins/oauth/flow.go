@@ -175,14 +175,17 @@ func (p *Plugin) profile(ctx context.Context, prov Custom, tokens Tokens, nonce 
 		return p.verifyIDToken(ctx, prov, tokens.idToken, nonce)
 	}
 	token := tokens.AccessToken
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, prov.UserInfoURL, nil)
-	if err != nil {
-		return nil, err
+	get := func(u string, out any) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Accept", "application/json")
+		return p.doJSON(req, out)
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/json")
 	var out Profile
-	if err := p.doJSON(req, &out); err != nil {
+	if err := get(prov.UserInfoURL, &out); err != nil {
 		return nil, err
 	}
 	if out == nil {
@@ -190,6 +193,9 @@ func (p *Plugin) profile(ctx context.Context, prov Custom, tokens Tokens, nonce 
 	}
 	if prov.normalize != nil {
 		out = prov.normalize(out)
+	}
+	if prov.enrich != nil {
+		out = prov.enrich(out, prov.UserInfoURL, get)
 	}
 	return out, nil
 }

@@ -55,6 +55,8 @@ type Custom struct {
 	Map    func(Profile) map[string]any
 
 	normalize func(Profile) Profile
+	// enrich may fetch more of the profile with the access token; get requests an absolute URL.
+	enrich func(p Profile, userInfoURL string, get func(url string, out any) error) Profile
 }
 
 func (c Custom) spec() Custom { return c }

@@ -101,6 +101,43 @@ func Discord(c Credentials) Provider {
 	}
 }
 
+// GitHub signs users in with a GitHub OAuth App or GitHub App. The email counts only when it is the
+// account's primary address and GitHub has verified it; otherwise login ends with ?error=email_required.
+func GitHub(c Credentials) Provider {
+	return Custom{
+		Name: "github", ClientID: c.ClientID, ClientSecret: c.ClientSecret,
+		AuthURL:     "https://github.com/login/oauth/authorize",
+		TokenURL:    "https://github.com/login/oauth/access_token",
+		UserInfoURL: "https://api.github.com/user",
+		Scopes:      []string{"read:user", "user:email"},
+		normalize: func(p Profile) Profile {
+			out := Profile{"id": p["id"], "email": nil, "email_verified": false, "avatar": p["avatar_url"]}
+			name, _ := p["name"].(string)
+			if name == "" {
+				name, _ = p["login"].(string)
+			}
+			out["name"] = name
+			return out
+		},
+		enrich: func(p Profile, userInfoURL string, get func(string, any) error) Profile {
+			var emails []struct {
+				Email    string `json:"email"`
+				Primary  bool   `json:"primary"`
+				Verified bool   `json:"verified"`
+			}
+			if err := get(userInfoURL+"/emails", &emails); err != nil {
+				return p
+			}
+			for _, e := range emails {
+				if e.Primary && e.Verified {
+					p["email"], p["email_verified"] = e.Email, true
+				}
+			}
+			return p
+		},
+	}
+}
+
 // oidcProfile maps OpenID Connect userinfo claims to the common profile keys.
 func oidcProfile(p Profile) Profile {
 	out := Profile{"id": p["sub"], "sub": p["sub"], "email": p["email"], "email_verified": p["email_verified"], "name": p["name"]}
