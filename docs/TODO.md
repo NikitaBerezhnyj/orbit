@@ -457,3 +457,41 @@ Result of the public API audit (decided with the owner, see docs/PROGRESS.md). E
   - Do: set `VERSION` to `0.7.0`. Mark v0.7 as released in docs/ROADMAP.md and the SPEC "Current state".
   - Done when: `VERSION` is `0.7.0`.
   - Check: `go build ./... && go vet ./...`
+
+## fix: install and first run
+
+- [ ] fix: stop requiring a patched Go toolchain from every user
+  - Do: `go.mod` currently says `go 1.26.12`, so `go install` and every Project that imports Orbit must use Go 1.26.12 or newer (found by installing v0.7.0 from the module proxy), while the docs say Go 1.25. Set the `go` line to the lowest version the dependencies allow (try `go 1.25.0`, then `go mod tidy`), and keep CI on the patched toolchain with a `toolchain go1.26.12` line, which only affects this module's own builds (setup-go reads it). Make the scaffolded `go.mod`, the Dockerfile image tag, `website/.../quickstart.md` and `docs/PROGRESS.md` say the same version.
+  - Done when: `go.mod` has a `go` line equal to the documented minimum, `go build ./... && go test ./...` pass on that minimum (`GOTOOLCHAIN=go1.25.x` if available, else say so), and the scaffold output no longer forces 1.26.12.
+  - Check: `go build ./... && go vet ./... && go test ./...`
+- [ ] fix: show the module version in `orbit version` for `go install` builds
+  - Do: when `version` is still `dev`, use the main module version from `debug.ReadBuildInfo`.
+  - Done when: a test covers both branches; release binaries keep the ldflags value.
+  - Check: `go test ./cmd/orbit/...`
+
+## feat: mail templates and invitations
+
+- [ ] feat: send HTML mail and let Projects replace the auth mail texts
+  - Do: per docs/SPEC.md (v1.0). `Message` gets `HTML string`; the SMTP mailer sends `multipart/alternative` when both `Text` and `HTML` are set, HTML only when `Text` is empty, plain text as now; the log mailer prints both. `app.MailTemplate(kind MailKind, t MailTemplate)` with `MailVerify`, `MailReset`, `MailChangeEmail`, `MailInvite` and `MailTemplate{Subject, Text, HTML string}`; Subject and Text are `text/template`, HTML is `html/template`, all with `{{.Email}}`, `{{.Link}}`, `{{.Token}}`, `{{.Expires}}` (for example "24 hours"). A template that fails to parse is a startup error; one that fails to execute is logged and the mail is not sent. The built-in texts stay the default.
+  - Done when: tests cover each kind with and without a template, HTML escaping of the email in HTML, a broken template at startup, and the multipart output.
+  - Check: `go test ./internal/mail/... ./internal/auth/... ./...`
+- [ ] feat: send mail from Project code
+  - Do: `app.SendMail(ctx, Message) error` uses the configured mailer (SMTP, the development log or the one set with `app.Mailer`) and returns an error when mail is disabled.
+  - Done when: tests cover the log mailer, a custom mailer and the disabled case.
+  - Check: `go test ./...`
+- [ ] feat: invite a user by email
+  - Do: `app.Auth().Invite(ctx, fields map[string]any) (*User, error)` creates a passwordless user from `fields` (email required, other declared users fields such as the role allowed, never `verified`), issues a token with purpose `invite` valid 7 days and mails the `MailInvite` template with a link to `<APP_URL>/accept-invite?token=...`. `POST /api/auth/reset-password` also accepts an invite token: it sets the password, marks the user verified and consumes the token. An address that already exists returns the same error as `CreateUser` and sends nothing. Inviting needs no new HTTP endpoint: Projects expose it from their own route with their own permission check, shown in the docs.
+  - Done when: tests cover the invite mail, accepting it, an expired and a reused token, an existing email, a role field, `verified` being refused, and the example route returning 403 for a non-admin.
+  - Check: `go test ./internal/auth/... ./...`
+
+## docs: v1.0 documentation and release
+
+- [ ] docs: finish the user documentation for v1.0
+  - Do: a guide for mail templates, `SendMail` and invitations with a full admin-invite route sample; a "Going to production" page (ENV=production, strong JWT_SECRET, HTTPS through a reverse proxy, `TRUST_PROXY`, CORS, rate limit groups, backups, health and readiness, Docker and the PostgreSQL profile); an "Auth features" section on the auth guide that lists what is included and what is not (two-factor authentication, magic links, email codes, passkeys, session list, organizations) with the Orbit way to build each or the note that it is not planned; check the quickstart by running it from `go install` to the first request; update the roadmap page and the compatibility paragraph (the promise now starts). Every code sample is checked against the real API or `examples/blog`.
+  - Done when: the site builds and a reader can go from install to a deployed container without leaving the site.
+  - Check: `npm --prefix website install && npm --prefix website run build`
+- [ ] chore: bump the version to 1.0.0
+  - Do: set `VERSION` to `1.0.0`. Mark v1.0 as released in docs/ROADMAP.md and the SPEC "Current state", and replace the SPEC sentences that say the API may still change with the compatibility promise. Move the deferred ideas (two-factor authentication, magic links and email codes, session list and revocation, passkeys, TypeScript client generation, gRPC plugin and its prerequisites) under "When there is demand".
+  - Done when: `VERSION` is `1.0.0`.
+  - Check: `go build ./... && go vet ./...`
+
