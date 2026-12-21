@@ -5,8 +5,10 @@ import (
 	"context"
 	"io"
 	"log"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NikitaBerezhnyj/orbit/internal/mail"
 )
@@ -56,5 +58,50 @@ func TestStartMailer(t *testing.T) {
 	a.startMailer()
 	if _, ok := a.mailer.(noopMailer); !ok {
 		t.Errorf("App.Mailer must win, got %T", a.mailer)
+	}
+}
+
+type captureMailer struct{ sent chan Message }
+
+func (c captureMailer) Send(_ context.Context, m Message) error { c.sent <- m; return nil }
+
+func TestMailTemplateStartup(t *testing.T) {
+	newStarted := func(kind MailKind, tpl MailTemplate) (*App, error) {
+		a, err := newApp(config{Port: "0", DBURL: "sqlite::memory:", JWTSecret: testSecret, Env: "development"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Roles(Role("user"))
+		a.DefaultRole(Role("user"))
+		a.MailTemplate(kind, tpl)
+		return a, nil
+	}
+
+	a, _ := newStarted(MailReset, MailTemplate{Text: "{{.Email"})
+	if _, err := a.Start(context.Background()); err == nil {
+		t.Fatal("a template that does not parse must fail Start")
+	}
+
+	a, _ = newStarted(MailVerify, MailTemplate{Subject: "Hello {{.Email}}", HTML: "<b>{{.Email}}</b>"})
+	c := captureMailer{sent: make(chan Message, 1)}
+	a.Mailer(c)
+	stop, err := a.Start(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	body := strings.NewReader(`{"email":"a@x.io","password":"correct horse"}`)
+	rec := httptest.NewRecorder()
+	a.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/api/auth/register", body))
+	if rec.Code != 200 && rec.Code != 201 {
+		t.Fatalf("register: %d %s", rec.Code, rec.Body)
+	}
+	select {
+	case m := <-c.sent:
+		if m.Subject != "Hello a@x.io" || m.Text != "" || m.HTML != "<b>a@x.io</b>" {
+			t.Errorf("message = %+v", m)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no verification mail")
 	}
 }

@@ -471,7 +471,7 @@ Result of the public API audit (decided with the owner, see docs/PROGRESS.md). E
 
 ## feat: mail templates
 
-- [ ] feat: send HTML mail and let Projects replace the auth mail texts
+- [x] feat: send HTML mail and let Projects replace the auth mail texts
   - Do: per docs/SPEC.md (v1.0). `Message` gets `HTML string`; the SMTP mailer sends `multipart/alternative` when both `Text` and `HTML` are set, HTML only when `Text` is empty, plain text as now; the log mailer prints both. `app.MailTemplate(kind MailKind, t MailTemplate)` with `MailVerify`, `MailReset`, `MailChangeEmail` and `MailTemplate{Subject, Text, HTML string}`; Subject and Text are `text/template`, HTML is `html/template`, all with `{{.Email}}`, `{{.Link}}`, `{{.Token}}`, `{{.Expires}}` (for example "24 hours"). A template that fails to parse is a startup error; one that fails to execute is logged and the mail is not sent. The built-in texts stay the default.
   - Done when: tests cover each kind with and without a template, HTML escaping of the email in HTML, a broken template at startup, and the multipart output.
   - Check: `go test ./internal/mail/... ./internal/auth/... ./...`
