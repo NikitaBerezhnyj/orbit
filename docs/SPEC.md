@@ -130,6 +130,15 @@ Round v0.7 applies the public API audit before the freeze in v1.0. These are bre
 - Kept on purpose: `Allow`/`Deny` names (the rule about aliases concerns types), `orbit.Tokens` and `oauth.Tokens` field names, `ErrFileNotFound` and `ErrUserNotFound` as variables, `s3.Plugin` exporting `Get/Put/Delete`.
 - Not in v0.7, additive after v1.0 and only on demand: optional plugin lifecycle interfaces (start and stop), `app.Ctx(ctx, user)` for code outside an HTTP request, `Auth().Authenticate(ctx, accessToken)`. They are what a gRPC plugin needs.
 
+## Features (v1.0)
+
+Round v1.0 is polish: the first install has to work, and the auth mails have to be brandable. After it the public API is frozen under the compatibility promise.
+
+- **Install**: `go.mod` must not demand a patched toolchain from users. The `go` line is the documented minimum; CI uses a `toolchain` line.
+- **Mail**: `Message.HTML`, `multipart/alternative` over SMTP, and `app.MailTemplate(kind, MailTemplate{Subject, Text, HTML})` for the verify, reset and change-email mails, with `{{.Email}}`, `{{.Link}}`, `{{.Token}}` and `{{.Expires}}`. The built-in English texts are the defaults. `app.SendMail(ctx, Message)` lets Project code send mail through the same mailer.
+- **Not included, on purpose** (written down in the docs so nobody expects them): two-factor authentication, magic links and email codes, passkeys, listing or revoking sessions, invitations, organizations and teams (an invitation without organizations has no clear shape). They are additive and wait for demand; organizations touch multi-tenancy, which is out of scope.
+- **Documentation**: a production guide, the mail and invitation guide, a checked quickstart.
+
 ## Out of scope (v0.1 to v0.6)
 Reverse relations, WebSocket (SSE only; a plugin if there is demand), outgoing webhooks, several files per field, orphan-file sweeping, realtime across several instances, admin UI, faster hot reload (v1.0), multi-tenancy, sandboxing untrusted code, distributed features, autoscaling. Where each goes is in docs/ROADMAP.md.
 
