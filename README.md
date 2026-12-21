@@ -28,7 +28,7 @@ User documentation lives on the website: https://nikitaberezhnyj.github.io/orbit
 
 ## Compatibility
 
-Orbit follows semantic versioning. The public API is package `orbit` and the packages under `plugins/`; `internal/` is not covered. While the version is 0.x the API may still change between minor versions.
+Orbit follows semantic versioning. The public API is package `orbit` and the packages under `plugins/`; `internal/` is not covered. Types such as `Field` are aliases of internal types and show all their exported methods, but only the methods the documentation describes are part of the promise. While the version is 0.x the API may still change between minor versions.
 
 ## Technologies Used
 

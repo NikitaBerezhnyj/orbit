@@ -449,7 +449,7 @@ Result of the public API audit (decided with the owner, see docs/PROGRESS.md). E
 
 ## docs: v0.7 documentation and release
 
-- [ ] docs: update the website and README for v0.7
+- [x] docs: update the website and README for v0.7
   - Do: guides for the new `app.Grant`, `orbit.DB` and the rule names, the compatibility paragraph says exported methods of aliased types such as `Field` are not all part of the promise (only the documented ones), the roadmap page from docs/ROADMAP.md. Every code sample is checked against the real API or `examples/blog`.
   - Done when: the site builds and no page shows `Role.Grant`, `c.DB` as the store type or the old rule setter names.
   - Check: `npm --prefix website install && npm --prefix website run build`
