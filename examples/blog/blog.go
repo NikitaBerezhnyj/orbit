@@ -5,11 +5,18 @@
 package blog
 
 import (
+	_ "embed"
 	"encoding/csv"
 	"io"
+	"net/http"
+	"os"
 
 	"github.com/NikitaBerezhnyj/orbit"
+	"github.com/NikitaBerezhnyj/orbit/plugins/oauth"
 )
+
+//go:embed oauth.html
+var oauthPage []byte
 
 const (
 	Admin = orbit.Role("admin")
@@ -27,6 +34,7 @@ type Post struct {
 // Setup declares the blog on app.
 func Setup(app *orbit.App) {
 	app.Roles(Admin, User)
+	enableGitHubLogin(app)
 	app.DefaultRole(User)
 
 	app.UserFields(orbit.Fields{
@@ -125,4 +133,20 @@ func Setup(app *orbit.App) {
 		}
 		return importOut{Created: n}, nil
 	}, orbit.Summary("Create posts from a CSV file (id,title,body columns)"), orbit.RequireAuth())
+}
+
+// enableGitHubLogin adds GitHub login and the page at /oauth when GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are set.
+func enableGitHubLogin(app *orbit.App) {
+	id, secret := os.Getenv("GITHUB_CLIENT_ID"), os.Getenv("GITHUB_CLIENT_SECRET")
+	if id == "" || secret == "" {
+		return
+	}
+	app.Use(oauth.New(oauth.Config{
+		RedirectURLs: []string{app.URL() + "/oauth"},
+		Providers:    []oauth.Provider{oauth.GitHub(oauth.Credentials{ClientID: id, ClientSecret: secret})},
+	}))
+	app.HandleFunc("GET /oauth", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(oauthPage)
+	})
 }

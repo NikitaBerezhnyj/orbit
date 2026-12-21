@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/NikitaBerezhnyj/orbit"
 )
 
 const (
@@ -59,6 +61,16 @@ func (p *Plugin) start(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid redirect or challenge", http.StatusBadRequest)
 		return
 	}
+	link := r.URL.Query().Get("link") == "1"
+	var userID string
+	if link {
+		u := orbit.CtxFrom(r).User
+		if u == nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		userID = u.ID
+	}
 	state, err1 := randomToken()
 	verifier, err2 := randomToken()
 	nonce, err3 := randomToken()
@@ -67,7 +79,7 @@ func (p *Plugin) start(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	st := flowState{Provider: prov.Name, Redirect: redirect, Challenge: challenge, Verifier: verifier, Nonce: nonce, Binding: binding}
+	st := flowState{Provider: prov.Name, Redirect: redirect, Challenge: challenge, Verifier: verifier, Nonce: nonce, Binding: binding, UserID: userID}
 	if err := p.saveState(r.Context(), orbitDB(r), state, st); err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -92,6 +104,10 @@ func (p *Plugin) start(w http.ResponseWriter, r *http.Request) {
 	q.Set("code_challenge", base64.RawURLEncoding.EncodeToString(sum[:]))
 	q.Set("code_challenge_method", "S256")
 	u.RawQuery = q.Encode()
+	if link {
+		writeJSON(w, http.StatusOK, map[string]string{"url": u.String()})
+		return
+	}
 	http.Redirect(w, r, u.String(), http.StatusFound)
 }
 

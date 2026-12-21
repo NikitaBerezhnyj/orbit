@@ -340,15 +340,15 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
 
 ## feat: oauth account management
 
-- [ ] feat: list, link and unlink OAuth identities
+- [x] feat: list, link and unlink OAuth identities
   - Do: `GET /api/auth/oauth/identities` (the user's providers, never tokens), linking another provider while logged in through the same start flow with an access token (`?link=1` flow, the identity must not belong to another user: `?error=identity_taken`), and `DELETE /api/auth/oauth/identities/{provider}`, refused with 409 when it is the user's last way to log in (no password and no other identity).
   - Done when: tests cover list, linking, linking an identity owned by someone else, unlinking, and the 409 for the last login method, with a password set and without.
   - Check: `go test ./...`
-- [ ] feat: describe OAuth in the OpenAPI specification
+- [x] feat: describe OAuth in the OpenAPI specification
   - Do: add the start, callback, exchange and identities endpoints (and the redirect and cookie behaviour) to the generated specification when the plugin is installed.
   - Done when: tests cover the paths with and without the plugin.
   - Check: `go test ./internal/openapi/... ./...`
-- [ ] feat: add OAuth login to examples/blog
+- [x] feat: add OAuth login to examples/blog
   - Do: enable one provider from environment variables in `examples/blog`, with a `.env.example` entry and a tiny HTML page that starts the flow, exchanges the code with a PKCE verifier and shows the logged-in user.
   - Done when: the example builds, starts without OAuth variables set, and `go test ./examples/...` passes.
   - Check: `go build ./... && go test ./examples/...`

@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Blog: sign in</title>
+<body>
+<p id="out"><button id="go">Sign in with GitHub</button></p>
+<script>
+const out = document.getElementById("out");
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const redirect = location.origin + location.pathname;
+const params = new URLSearchParams(location.search);
+
+document.getElementById("go").onclick = async () => {
+  const verifier = b64(crypto.getRandomValues(new Uint8Array(32)));
+  sessionStorage.setItem("verifier", verifier);
+  const challenge = b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  location = "/api/auth/oauth/github?" + new URLSearchParams({ redirect, challenge });
+};
+
+if (params.get("error")) {
+  out.textContent = "Login failed: " + params.get("error");
+} else if (params.get("code")) {
+  const verifier = sessionStorage.getItem("verifier");
+  sessionStorage.removeItem("verifier");
+  history.replaceState(null, "", location.pathname);
+  fetch("/api/auth/oauth/exchange", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: params.get("code"), verifier }),
+  }).then(async (r) => {
+    const body = await r.json();
+    out.textContent = r.ok ? "Signed in as " + body.user.email : "Login failed";
+  });
+}
+</script>

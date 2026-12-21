@@ -69,6 +69,10 @@ func (p *Plugin) complete(w http.ResponseWriter, r *http.Request, st flowState, 
 		p.fail(w, r, st, "profile_failed")
 		return
 	}
+	if st.UserID != "" {
+		p.link(w, r, st, prof, subject, string(profJSON))
+		return
+	}
 	email, verified := prof.email()
 	now := p.now().UTC().Format(time.RFC3339Nano)
 	auth := p.app.Auth()
