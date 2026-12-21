@@ -315,14 +315,7 @@ func (a *Service) me(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Service) issue(w http.ResponseWriter, ctx context.Context, status int, user store.Record) {
-	session, err := randomToken(12)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	err = a.Store.Insert(ctx, "_orbit_sessions", store.Record{
-		"id": session, "user_id": user.String("id"), "created_at": a.now().UTC().Format(time.RFC3339Nano),
-	})
+	session, err := a.startSession(ctx, user.String("id"))
 	if err != nil {
 		serverError(w, err)
 		return
@@ -330,24 +323,41 @@ func (a *Service) issue(w http.ResponseWriter, ctx context.Context, status int, 
 	a.respond(w, ctx, status, session, user.String("id"))
 }
 
-func (a *Service) respond(w http.ResponseWriter, ctx context.Context, status int, session, userID string) {
+func (a *Service) startSession(ctx context.Context, userID string) (string, error) {
+	session, err := randomToken(12)
+	if err != nil {
+		return "", err
+	}
+	err = a.Store.Insert(ctx, "_orbit_sessions", store.Record{
+		"id": session, "user_id": userID, "created_at": a.now().UTC().Format(time.RFC3339Nano),
+	})
+	return session, err
+}
+
+func (a *Service) tokens(ctx context.Context, session, userID string) (Tokens, error) {
 	refresh, err := randomToken(32)
 	if err != nil {
-		serverError(w, err)
-		return
+		return Tokens{}, err
 	}
 	err = a.Store.Insert(ctx, "_orbit_refresh_tokens", store.Record{
 		"hash": hashToken(refresh), "session_id": session, "used": 0,
 		"expires_at": a.now().Add(a.RefreshTTL).UTC().Format(time.RFC3339Nano),
 	})
 	if err != nil {
-		serverError(w, err)
-		return
+		return Tokens{}, err
 	}
 	now := a.now()
 	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
 		Subject: userID, ID: session, IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(a.AccessTTL)),
 	}).SignedString(a.Secret)
+	if err != nil {
+		return Tokens{}, err
+	}
+	return Tokens{Access: access, Refresh: refresh}, nil
+}
+
+func (a *Service) respond(w http.ResponseWriter, ctx context.Context, status int, session, userID string) {
+	tok, err := a.tokens(ctx, session, userID)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -358,7 +368,7 @@ func (a *Service) respond(w http.ResponseWriter, ctx context.Context, status int
 		return
 	}
 	writeJSON(w, status, map[string]any{
-		"access_token": access, "refresh_token": refresh, "user": a.Users.Public(rows[0]),
+		"access_token": tok.Access, "refresh_token": tok.Refresh, "user": a.Users.Public(rows[0]),
 	})
 }
 
