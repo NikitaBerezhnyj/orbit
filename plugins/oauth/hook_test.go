@@ -57,7 +57,7 @@ func TestEndpointsUseAuthRateLimit(t *testing.T) {
 	for name, call := range paths {
 		t.Run(name, func(t *testing.T) {
 			storetest.EachURL(t, func(t *testing.T, dbURL string) {
-				e := setup(t, dbURL, "http://localhost:8080", func(a *orbit.App) { a.RateLimit(2, time.Minute) })
+				e := setup(t, dbURL, "http://localhost:8080", func(a *orbit.App) { a.RateLimit(orbit.RateLimitAuth, 2, time.Minute) })
 				for i := 0; i < 2; i++ {
 					if rec := call(e); rec.Code == http.StatusTooManyRequests {
 						t.Fatalf("request %d limited too early", i+1)
