@@ -1,6 +1,6 @@
 # Roadmap
 
-Versions after v0.6 (v0.1 to v0.6 are released). Every version ends with a documentation update on the website and a tagged release. Scope of a later version is decided when it is planned; this file only keeps deferred work from being forgotten.
+Versions after v0.7 (v0.1 to v0.7 are released). Every version ends with a documentation update on the website and a tagged release. Scope of a later version is decided when it is planned; this file only keeps deferred work from being forgotten.
 
 ## v1.0: stability
 - Hot reload that keeps the database connection warm, or faster incremental rebuilds, if restart time hurts.

@@ -25,13 +25,18 @@ Social login as a plugin, for Google, GitHub, Microsoft, GitLab, Discord and App
 
 ## v0.6: hardening
 
-CORS, rate limit groups, a correct client IP behind proxies, server timeouts, account management (change password, change email, delete account), a `/ready` probe, CI checks (race detector, staticcheck, govulncheck) and a compatibility note. A public API audit follows the release. See [CORS](/orbit/guides/cors/), [Rate limiting](/orbit/guides/rate-limiting/), [Authentication](/orbit/guides/auth/#account-management) and [Deployment](/orbit/guides/deployment/).
+CORS, rate limit groups, a correct client IP behind proxies, server timeouts, account management (change password, change email, delete account), a `/ready` probe, CI checks (race detector, staticcheck, govulncheck) and a compatibility note. See [CORS](/orbit/guides/cors/), [Rate limiting](/orbit/guides/rate-limiting/), [Authentication](/orbit/guides/auth/#account-management) and [Deployment](/orbit/guides/deployment/).
+
+## v0.7: public API audit
+
+The API changes before the freeze in v1.0, as breaking changes. `app.Grant(role, permissions...)` replaces `role.Grant`, so grants belong to one App. `c.DB` is the `orbit.DB` interface with a small set of methods, not the internal store. Access rules are `CreateRule`, `ReadRule`, `UpdateRule` and `DeleteRule`. Field builders and filter helpers are real functions, and `App.Use` after start panics. See [Roles and permissions](/orbit/guides/permissions/), [Custom routes](/orbit/guides/custom-routes/) and [Rules and filters](/orbit/guides/rules/).
 
 ## v1.0: stability
 
 - Hot reload that keeps the database connection warm, or faster incremental rebuilds, if restart time hurts.
-- Freeze the public API after the v0.6 audit and state the compatibility promise (a short note, no migration guide).
+- Freeze the public API after the v0.7 audit and state the compatibility promise (a short note, no migration guide).
 - Generated client SDKs, TypeScript first, from the OpenAPI spec.
+- Optional plugin start and stop interfaces, `app.Ctx(ctx, user)` and `Auth().Authenticate` only if a gRPC plugin needs them (additive).
 - Dynamic plugins only if compile-time plugins prove too limiting.
 
 ## When there is demand
