@@ -82,6 +82,16 @@ func (p *Plugin) complete(w http.ResponseWriter, r *http.Request, st flowState, 
 	}
 	if len(rows) == 1 {
 		userID = text(rows[0]["user_id"])
+		if n, _ := prof["name"].(string); n == "" {
+			var old Profile
+			if json.Unmarshal([]byte(text(rows[0]["profile"])), &old) == nil && old["name"] != nil {
+				prof["name"] = old["name"]
+			}
+		}
+		if profJSON, err = json.Marshal(prof); err != nil {
+			p.fail(w, r, st, "profile_failed")
+			return
+		}
 		if _, err := db.Update(ctx, identityTable, store.And(orbit.Eq("provider", st.Provider), orbit.Eq("subject", subject)), store.Record{"profile": string(profJSON), "updated_at": now}); err != nil {
 			p.fail(w, r, st, "provider_error")
 			return
