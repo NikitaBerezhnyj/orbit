@@ -1,6 +1,8 @@
 package orbit
 
 import (
+	"context"
+	"errors"
 	"log"
 
 	"github.com/NikitaBerezhnyj/orbit/internal/mail"
@@ -41,6 +43,18 @@ func (a *App) MailTemplate(kind MailKind, t MailTemplate) {
 // Mailer replaces the default mailer.
 func (a *App) Mailer(m Mailer) {
 	a.mailer = m
+}
+
+// ErrMailDisabled is returned by SendMail when no mailer is configured.
+var ErrMailDisabled = errors.New("orbit: mail is disabled")
+
+// SendMail sends m through the configured mailer. It is available once the app
+// has started and returns ErrMailDisabled when mail is disabled.
+func (a *App) SendMail(ctx context.Context, m Message) error {
+	if a.mailer == nil {
+		return ErrMailDisabled
+	}
+	return a.mailer.Send(ctx, m)
 }
 
 func (a *App) startMailer() {

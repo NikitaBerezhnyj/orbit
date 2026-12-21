@@ -3,6 +3,7 @@ package orbit
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log"
 	"net/http/httptest"
@@ -103,5 +104,38 @@ func TestMailTemplateStartup(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("no verification mail")
+	}
+}
+
+func TestSendMail(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	defer log.SetOutput(io.Discard)
+	msg := Message{To: "a@x.io", Subject: "Hi", Text: "body"}
+
+	a := mailApp(t, "development", mail.Config{})
+	a.startMailer()
+	if err := a.SendMail(context.Background(), msg); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logs.String(), "a@x.io") || !strings.Contains(logs.String(), "Hi") {
+		t.Errorf("log mailer did not print the mail: %q", logs.String())
+	}
+
+	a = mailApp(t, "production", mail.Config{})
+	c := captureMailer{sent: make(chan Message, 1)}
+	a.Mailer(c)
+	a.startMailer()
+	if err := a.SendMail(context.Background(), msg); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-c.sent; got != msg {
+		t.Errorf("custom mailer got %+v", got)
+	}
+
+	a = mailApp(t, "production", mail.Config{})
+	a.startMailer()
+	if err := a.SendMail(context.Background(), msg); !errors.Is(err, ErrMailDisabled) {
+		t.Errorf("disabled: err = %v, want ErrMailDisabled", err)
 	}
 }
