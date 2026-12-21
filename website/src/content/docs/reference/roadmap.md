@@ -33,11 +33,7 @@ The API changes before the freeze in v1.0, as breaking changes. `app.Grant(role,
 
 ## v1.0: stability
 
-- Hot reload that keeps the database connection warm, or faster incremental rebuilds, if restart time hurts.
-- Freeze the public API after the v0.7 audit and state the compatibility promise (a short note, no migration guide).
-- Generated client SDKs, TypeScript first, from the OpenAPI spec.
-- Optional plugin start and stop interfaces, `app.Ctx(ctx, user)` and `Auth().Authenticate` only if a gRPC plugin needs them (additive).
-- Dynamic plugins only if compile-time plugins prove too limiting.
+The public API is frozen after the v0.7 audit and the compatibility promise starts: semantic versioning, the public API is package `orbit` and the packages under `plugins/`, and `internal/` is not covered. The release adds mail templates and `app.SendMail`, and finishes the documentation: [Mail templates and SendMail](/orbit/guides/mail-templates/), [Going to production](/orbit/guides/production/) and the [auth feature list](/orbit/guides/auth/#auth-features).
 
 ## When there is demand
 
@@ -45,6 +41,11 @@ The API changes before the freeze in v1.0, as breaking changes. `app.Grant(role,
 - Several files per field, a sweeper for orphaned files, presigned S3 URLs and a ticket-less browser flow for realtime.
 - Reverse relations in `expand`.
 - A gRPC plugin for service-to-service calls, if the public plugin API proves sufficient.
+- Two-factor authentication, magic links and email codes, a session list with revocation, passkeys and invitations, see [Auth features](/orbit/guides/auth/#auth-features).
+- Generated client SDKs, TypeScript first, from the OpenAPI spec.
+- Hot reload that keeps the database connection warm, if restart time hurts.
+- Optional plugin start and stop interfaces, `app.Ctx(ctx, user)` and `Auth().Authenticate`, only if a gRPC plugin needs them (additive).
+- Dynamic plugins, only if compile-time plugins prove too limiting.
 - CORS groups with different policies per route pattern.
 
 ## Not planned

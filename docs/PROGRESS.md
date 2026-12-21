@@ -62,3 +62,4 @@ Facts for later sessions that the code does not show.
 
 
 - Mail templates (v1.0): `mail.Templates` is parsed in `App.Start` (parse errors fail startup) and passed to `auth.Service.MailTemplates`; nil means defaults. A custom Template with empty Text and HTML keeps the default Text; HTML only gives an HTML-only mail. Many repo files are CRLF, so edit them line-ending aware.
+- Website docs for v1.0 are written (mail templates, production, auth features, roadmap). The quickstart was run from `go install` to register against a fresh `orbit init` project and works. `orbit init` prints "run `orbit start`" while the quickstart uses `orbit dev`; both exist.

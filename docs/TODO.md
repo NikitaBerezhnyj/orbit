@@ -482,11 +482,11 @@ Result of the public API audit (decided with the owner, see docs/PROGRESS.md). E
 
 ## docs: v1.0 documentation and release
 
-- [ ] docs: finish the user documentation for v1.0
+- [x] docs: finish the user documentation for v1.0
   - Do: a guide for mail templates and `SendMail`, with a sample that sends a custom mail from a hook; a "Going to production" page (ENV=production, strong JWT_SECRET, HTTPS through a reverse proxy, `TRUST_PROXY`, CORS, rate limit groups, backups, health and readiness, Docker and the PostgreSQL profile); an "Auth features" section on the auth guide that lists what is included and what is not (two-factor authentication, magic links, email codes, passkeys, session list, invitations, organizations) with the Orbit way to build each or the note that it is not planned; check the quickstart by running it from `go install` to the first request; update the roadmap page and the compatibility paragraph (the promise now starts). Every code sample is checked against the real API or `examples/blog`.
   - Done when: the site builds and a reader can go from install to a deployed container without leaving the site.
   - Check: `npm --prefix website install && npm --prefix website run build`
-- [ ] chore: bump the version to 1.0.0
+- [x] chore: bump the version to 1.0.0
   - Do: set `VERSION` to `1.0.0`. Mark v1.0 as released in docs/ROADMAP.md and the SPEC "Current state", and replace the SPEC sentences that say the API may still change with the compatibility promise. Move the deferred ideas (two-factor authentication, magic links and email codes, session list and revocation, passkeys, invitations, TypeScript client generation, gRPC plugin and its prerequisites) under "When there is demand".
   - Done when: `VERSION` is `1.0.0`.
   - Check: `go build ./... && go vet ./...`
