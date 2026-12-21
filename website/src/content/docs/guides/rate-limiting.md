@@ -23,4 +23,4 @@ A request counts once in every group it matches, and by group, not by route: cha
 
 ## Behind a proxy
 
-Behind a reverse proxy every request comes from the proxy's IP. Set `TRUST_PROXY=true` to take the client IP from the first `X-Forwarded-For` value. Enable it only if the proxy overwrites that header, otherwise clients can spoof it and dodge the limit.
+Behind a reverse proxy every request comes from the proxy's IP. Set `TRUST_PROXY=true` to take the client IP from the last `X-Forwarded-For` value (added by the nearest proxy; the first is client-controlled). Enable it only if the proxy overwrites that header, otherwise clients can spoof it and dodge the limit.
