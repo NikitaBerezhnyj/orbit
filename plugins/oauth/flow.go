@@ -40,6 +40,14 @@ func (p *Plugin) secureCookie() bool {
 	return true
 }
 
+func (p *Plugin) bindingCookie(prov Custom, value string, maxAge int) *http.Cookie {
+	c := &http.Cookie{Name: cookieName, Value: value, Path: cookiePath, MaxAge: maxAge, HttpOnly: true, Secure: p.secureCookie(), SameSite: http.SameSiteLaxMode}
+	if prov.formPost {
+		c.Secure, c.SameSite = true, http.SameSiteNoneMode
+	}
+	return c
+}
+
 func (p *Plugin) start(w http.ResponseWriter, r *http.Request) {
 	prov, ok := p.providers[r.PathValue("provider")]
 	if !ok {
@@ -64,10 +72,7 @@ func (p *Plugin) start(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: cookieName, Value: binding, Path: cookiePath, MaxAge: int(stateTTL / time.Second),
-		HttpOnly: true, Secure: p.secureCookie(), SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(w, p.bindingCookie(prov, binding, int(stateTTL/time.Second)))
 	sum := sha256.Sum256([]byte(verifier))
 	u, _ := url.Parse(prov.AuthURL)
 	q := u.Query()
@@ -81,6 +86,9 @@ func (p *Plugin) start(w http.ResponseWriter, r *http.Request) {
 	if prov.Issuer != "" {
 		q.Set("nonce", st.Nonce)
 	}
+	if prov.formPost {
+		q.Set("response_mode", "form_post")
+	}
 	q.Set("code_challenge", base64.RawURLEncoding.EncodeToString(sum[:]))
 	q.Set("code_challenge_method", "S256")
 	u.RawQuery = q.Encode()
@@ -93,8 +101,20 @@ func (p *Plugin) callback(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Path: cookiePath, MaxAge: -1, HttpOnly: true, Secure: p.secureCookie(), SameSite: http.SameSiteLaxMode})
+	if r.Method == http.MethodPost && !prov.formPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	http.SetCookie(w, p.bindingCookie(prov, "", -1))
 	q := r.URL.Query()
+	if r.Method == http.MethodPost {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid form", http.StatusBadRequest)
+			return
+		}
+		q = r.PostForm
+	}
 	st, ok, err := p.takeState(r.Context(), orbitDB(r), q.Get("state"))
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -130,6 +150,9 @@ func (p *Plugin) callback(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, r, st, "profile_failed")
 		return
 	}
+	if prov.fromForm != nil {
+		prov.fromForm(profile, q)
+	}
 	p.complete(w, r, st, profile, tokens)
 }
 
@@ -146,9 +169,16 @@ func (p *Plugin) fail(w http.ResponseWriter, r *http.Request, st flowState, code
 }
 
 func (p *Plugin) exchange(ctx context.Context, prov Custom, code, verifier string) (Tokens, error) {
+	secret := prov.ClientSecret
+	if prov.secret != nil {
+		var err error
+		if secret, err = prov.secret(p.now()); err != nil {
+			return Tokens{}, err
+		}
+	}
 	form := url.Values{
 		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {p.callbackURL(prov.Name)},
-		"client_id": {prov.ClientID}, "client_secret": {prov.ClientSecret}, "code_verifier": {verifier},
+		"client_id": {prov.ClientID}, "client_secret": {secret}, "code_verifier": {verifier},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, prov.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -175,18 +205,27 @@ func (p *Plugin) profile(ctx context.Context, prov Custom, tokens Tokens, nonce 
 		return p.verifyIDToken(ctx, prov, tokens.idToken, nonce)
 	}
 	token := tokens.AccessToken
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, prov.UserInfoURL, nil)
-	if err != nil {
-		return nil, err
+	get := func(u string, out any) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Accept", "application/json")
+		return p.doJSON(req, out)
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/json")
 	var out Profile
-	if err := p.doJSON(req, &out); err != nil {
+	if err := get(prov.UserInfoURL, &out); err != nil {
 		return nil, err
 	}
 	if out == nil {
 		return nil, errors.New("empty profile")
+	}
+	if prov.normalize != nil {
+		out = prov.normalize(out)
+	}
+	if prov.enrich != nil {
+		out = prov.enrich(out, prov.UserInfoURL, get)
 	}
 	return out, nil
 }

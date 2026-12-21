@@ -53,6 +53,16 @@ type Custom struct {
 	Issuer string
 	Scopes []string
 	Map    func(Profile) map[string]any
+
+	normalize func(Profile) Profile
+	// secret builds the client secret when it is not a fixed string.
+	secret func(now time.Time) (string, error)
+	// formPost makes the callback a cross-site POST (response_mode=form_post); fromForm may add to the profile from the form.
+	formPost bool
+	fromForm func(p Profile, form url.Values)
+	err      error
+	// enrich may fetch more of the profile with the access token; get requests an absolute URL.
+	enrich func(p Profile, userInfoURL string, get func(url string, out any) error) Profile
 }
 
 func (c Custom) spec() Custom { return c }
@@ -99,7 +109,10 @@ func (p *Plugin) Install(app *orbit.App) error {
 		if _, dup := p.providers[c.Name]; dup {
 			return fmt.Errorf("oauth: provider %q configured twice", c.Name)
 		}
-		if c.ClientID == "" || c.ClientSecret == "" {
+		if c.err != nil {
+			return fmt.Errorf("oauth: provider %q: %w", c.Name, c.err)
+		}
+		if c.ClientID == "" || (c.ClientSecret == "" && c.secret == nil) {
 			return fmt.Errorf("oauth: provider %q needs ClientID and ClientSecret", c.Name)
 		}
 		urls := []string{c.AuthURL, c.TokenURL, c.UserInfoURL}
@@ -117,6 +130,7 @@ func (p *Plugin) Install(app *orbit.App) error {
 	p.app = app
 	app.HandleFunc("GET /api/auth/oauth/{provider}", p.start)
 	app.HandleFunc("GET /api/auth/oauth/{provider}/callback", p.callback)
+	app.HandleFunc("POST /api/auth/oauth/{provider}/callback", p.callback)
 	app.HandleFunc("POST /api/auth/oauth/exchange", p.exchangeCode)
 	return nil
 }
