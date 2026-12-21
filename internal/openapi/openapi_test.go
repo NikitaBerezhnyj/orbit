@@ -116,16 +116,16 @@ type Author struct {
 }
 
 type Article struct {
-	ID       string            `json:"id"`
-	Title    string            `json:"title"`
-	Subtitle *string           `json:"subtitle"`
-	Note     string            `json:"note,omitempty"`
-	Tags     []string          `json:"tags"`
-	At       time.Time         `json:"at"`
-	Meta     map[string]int    `json:"meta"`
-	Author   Author            `json:"author"`
-	Parent   *Article          `json:"parent,omitempty"`
-	Hidden   string            `json:"-"`
+	ID       string         `json:"id"`
+	Title    string         `json:"title"`
+	Subtitle *string        `json:"subtitle"`
+	Note     string         `json:"note,omitempty"`
+	Tags     []string       `json:"tags"`
+	At       time.Time      `json:"at"`
+	Meta     map[string]int `json:"meta"`
+	Author   Author         `json:"author"`
+	Parent   *Article       `json:"parent,omitempty"`
+	Hidden   string         `json:"-"`
 	private  string
 	Labels   map[string]string `json:"labels,omitempty"`
 }
@@ -139,7 +139,7 @@ func TestTypedRoute(t *testing.T) {
 	}
 	route := Route{
 		Method: "POST", Path: "/api/articles/{id}", Summary: "Publish", Auth: true,
-		Params:  []Param{{"id", "path", reflect.TypeFor[string]()}, {"page", "query", reflect.TypeFor[int]()}},
+		Params:  []Param{{Name: "id", In: "path", Type: reflect.TypeFor[string]()}, {Name: "page", In: "query", Type: reflect.TypeFor[int]()}},
 		Request: &Body{ContentType: "application/json", Type: reflect.TypeFor[in](), Tagged: true},
 		Responses: map[int]Body{
 			200: {ContentType: "application/json", Type: reflect.TypeFor[Article]()},
@@ -291,4 +291,23 @@ func TestRealtimePaths(t *testing.T) {
 		t.Errorf("ticket response %v", props)
 	}
 	at(t, ticket, "security")
+}
+
+func TestRouteParamDescriptionAndResponseHeaders(t *testing.T) {
+	doc := build(t, Input{Title: "T", Routes: []Route{{
+		Method: "GET", Path: "/x/{id}", Auth: true,
+		Params:    []Param{{Name: "id", In: "path", Description: "the id", Type: reflect.TypeFor[string]()}},
+		Responses: map[int]Body{302: {Description: "go away", Headers: map[string]string{"Set-Cookie": "binding"}}},
+	}}})
+	op := at(t, doc, "paths", "/x/{id}", "get")
+	if at(t, op, "parameters").([]any)[0].(object)["description"] != "the id" {
+		t.Errorf("parameter description lost: %v", op)
+	}
+	resp := at(t, op, "responses", "302")
+	if at(t, resp, "description") != "go away" {
+		t.Errorf("response description lost: %v", resp)
+	}
+	at(t, resp, "headers", "Location")
+	at(t, resp, "headers", "Set-Cookie")
+	at(t, op, "security")
 }

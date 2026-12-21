@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 
 	"github.com/NikitaBerezhnyj/orbit/internal/openapi"
 	"github.com/NikitaBerezhnyj/orbit/internal/schema"
@@ -14,23 +15,40 @@ import (
 type DocBody struct {
 	ContentType string
 	Example     any
+	Description string
+	Headers     map[string]string
+}
+
+// DocParam describes a path or query parameter of a raw route; Type defaults to string.
+type DocParam struct {
+	Name, In, Description string
+	Type                  reflect.Type
 }
 
 // Doc describes a raw route for the OpenAPI specification. Responses are keyed by status code.
 type Doc struct {
 	Summary   string
+	Auth      bool
+	Params    []DocParam
 	Request   *DocBody
 	Responses map[int]DocBody
 }
 
 func (d Doc) route(pattern string) openapi.Route {
 	method, path := splitPattern(pattern)
-	r := openapi.Route{Method: method, Path: path, Summary: d.Summary, Responses: map[int]openapi.Body{}}
+	r := openapi.Route{Method: method, Path: path, Summary: d.Summary, Auth: d.Auth, Responses: map[int]openapi.Body{}}
+	for _, p := range d.Params {
+		t := p.Type
+		if t == nil {
+			t = reflect.TypeFor[string]()
+		}
+		r.Params = append(r.Params, openapi.Param{Name: p.Name, In: p.In, Description: p.Description, Type: t})
+	}
 	if d.Request != nil {
 		r.Request = &openapi.Body{ContentType: d.Request.ContentType, Example: d.Request.Example}
 	}
 	for status, b := range d.Responses {
-		r.Responses[status] = openapi.Body{ContentType: b.ContentType, Example: b.Example}
+		r.Responses[status] = openapi.Body{ContentType: b.ContentType, Example: b.Example, Description: b.Description, Headers: b.Headers}
 	}
 	return r
 }

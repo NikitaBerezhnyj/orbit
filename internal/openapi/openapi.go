@@ -21,6 +21,8 @@ type Body struct {
 	Tagged      bool
 	Form        []FormField
 	Binary      bool
+	Description string
+	Headers     map[string]string
 }
 
 // FormField is one part of a multipart/form-data body; File marks a binary part.
@@ -32,8 +34,9 @@ type FormField struct {
 
 // Param is a path, query or header parameter of a route.
 type Param struct {
-	Name, In string
-	Type     reflect.Type
+	Name, In    string
+	Description string
+	Type        reflect.Type
 }
 
 // Route is a documented handler.
@@ -403,7 +406,7 @@ func (g *types) routeOperation(r Route) object {
 	}
 	var params []any
 	for _, p := range r.Params {
-		params = append(params, param(p.Name, p.In, "", g.schema(p.Type, false)))
+		params = append(params, param(p.Name, p.In, p.Description, g.schema(p.Type, false)))
 	}
 	if len(params) > 0 {
 		op["parameters"] = params
@@ -414,11 +417,21 @@ func (g *types) routeOperation(r Route) object {
 	responses := op["responses"].(object)
 	for status, b := range r.Responses {
 		resp := object{"description": http.StatusText(status)}
+		if b.Description != "" {
+			resp["description"] = b.Description
+		}
 		if c := g.content(b); c != nil {
 			resp["content"] = c
 		}
+		headers := object{}
 		if status == http.StatusFound {
-			resp["headers"] = object{"Location": object{"schema": object{"type": "string"}}}
+			headers["Location"] = object{"schema": object{"type": "string"}}
+		}
+		for name, desc := range b.Headers {
+			headers[name] = object{"description": desc, "schema": object{"type": "string"}}
+		}
+		if len(headers) > 0 {
+			resp["headers"] = headers
 		}
 		responses[fmt.Sprint(status)] = resp
 	}
