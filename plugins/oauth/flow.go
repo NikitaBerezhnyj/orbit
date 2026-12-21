@@ -188,6 +188,9 @@ func (p *Plugin) profile(ctx context.Context, prov Custom, tokens Tokens, nonce 
 	if out == nil {
 		return nil, errors.New("empty profile")
 	}
+	if prov.normalize != nil {
+		out = prov.normalize(out)
+	}
 	return out, nil
 }
 

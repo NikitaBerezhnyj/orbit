@@ -53,6 +53,8 @@ type Custom struct {
 	Issuer string
 	Scopes []string
 	Map    func(Profile) map[string]any
+
+	normalize func(Profile) Profile
 }
 
 func (c Custom) spec() Custom { return c }
