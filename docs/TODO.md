@@ -399,7 +399,7 @@ Scope: docs/SPEC.md "Features (v0.2)", decisions: docs/adr/0005. The public API 
   - Do: `POST /api/auth/change-email` and `POST /api/auth/confirm-email-change` per docs/SPEC.md (v0.6), using the Mailer, a token purpose `change_email` that carries the new address, 24 hours, single use, stored hashed. The request always answers 200. Confirming sets the address, marks it verified, revokes the other sessions and answers the generic 400 when the address was taken meanwhile. Describe both in OpenAPI.
   - Done when: tests cover success, an address that is already taken (same response as a free one on request, generic 400 on confirm), an expired and a reused token, a wrong purpose token, a wrong password, and sessions after confirmation.
   - Check: `go test ./internal/auth/... ./internal/openapi/...`
-- [ ] feat: delete own account
+- [x] feat: delete own account
   - Do: `DELETE /api/auth/me` per docs/SPEC.md (v0.6): verifies `password` unless the user has none, then deletes the user, sessions, refresh tokens, reset and verification tokens and OAuth identities in one transaction; a `Restrict` relation to the user answers 409 and changes nothing; the file fields of the user's own record are removed from storage after commit. Run no user hooks other than the `users` delete hooks. Describe it in OpenAPI.
   - Done when: tests cover success, wrong password, a passwordless user, a `Restrict` relation (409, user kept), `Cascade` and `SetNull` relations, a `users` BeforeDelete hook that aborts, and that the old access token stops working.
   - Check: `go test ./...`
