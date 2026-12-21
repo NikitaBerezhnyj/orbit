@@ -86,6 +86,7 @@ func (a *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/reset-password", a.resetPassword)
 	mux.HandleFunc("POST /api/auth/request-verification", a.requestVerification)
 	mux.HandleFunc("POST /api/auth/verify", a.verify)
+	mux.HandleFunc("POST /api/auth/change-password", a.changePassword)
 }
 
 type userKey struct{}
