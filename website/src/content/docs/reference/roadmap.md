@@ -21,7 +21,7 @@ Compile-time plugins, file fields with local disk and S3 storage, `Upload` and `
 
 ## v0.5: OAuth login
 
-Social login as a plugin, for Google, GitHub, Microsoft, GitLab, Discord and Apple, with a generic provider for others. Planned.
+Social login as a plugin, for Google, GitHub, Microsoft, GitLab, Discord and Apple, with a generic provider for others. Users linked by verified email, one-time code and PKCE handoff to the frontend, `OnLogin`, and `app.Auth()` for plugins. See [OAuth login](/orbit/guides/oauth/) and the [provider pages](/orbit/providers/google/).
 
 ## v1.0: stability
 

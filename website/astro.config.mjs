@@ -15,6 +15,7 @@ export default defineConfig({
       sidebar: [
         { label: "Start", autogenerate: { directory: "start" } },
         { label: "Guides", autogenerate: { directory: "guides" } },
+        { label: "Login providers", autogenerate: { directory: "providers" } },
         { label: "Reference", autogenerate: { directory: "reference" } },
       ],
     }),

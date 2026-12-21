@@ -7,9 +7,9 @@ Audience: solo developers, startups, pet projects, internal services. It is a pu
 
 "Finished" for this round (v0.1): the owner can build a real small app on Orbit in a few evenings: declare collections, get a working authenticated REST API with rules and hooks, change code and see it reload, deploy one binary or a Docker image, and read the documentation on a GitHub Pages site. Later versions are in docs/ROADMAP.md.
 
-Round v0.5 (OAuth login): social login as a plugin for Google, GitHub, Microsoft, GitLab, Discord and Apple, with a generic provider for any other, linked safely to Orbit users and sessions. Planned after v0.4.
+Round v0.5 (OAuth login): social login as a plugin for Google, GitHub, Microsoft, GitLab, Discord and Apple, with a generic provider for any other, linked safely to Orbit users and sessions.
 
-Round v0.4 (realtime and extensions): realtime subscriptions over SSE that respect rules, a plugin mechanism, file fields with local disk and S3 storage, and file upload and download in typed routes. The public API may still change freely; compatibility promises start at v1.0.
+Round v0.4 (realtime and extensions): realtime subscriptions over SSE that respect rules, a plugin mechanism, file fields with local disk and S3 storage, and file upload and download in typed routes; and under v0.5: OAuth login (Google, GitHub, Microsoft, GitLab, Discord, Apple and a generic provider) as a plugin. The public API may still change freely; compatibility promises start at v1.0.
 
 Round v0.3 (developer experience): relation-aware queries (`expand` and filters across relations), role permissions, typed records, a generated OpenAPI specification with Swagger UI, and a tool that copies data between SQLite and PostgreSQL. The public API may still change freely; compatibility promises start at v1.0.
 
@@ -120,4 +120,4 @@ Reverse relations, WebSocket (SSE only; a plugin if there is demand), outgoing w
 - Website: Astro Starlight, `site` and `base` set for `https://nikitaberezhnyj.github.io/orbit`.
 
 ## Current state
-v0.1, v0.2, v0.3 and v0.4 are released (tags v0.1.0, v0.2.0, v0.3.0, v0.4.0): library, CLI, dev mode, SQLite, auth, rules, CRUD, hooks, example project, Astro website and release workflows all work, plus everything described under v0.2: PostgreSQL, relations, mailer with password reset and email verification, rate limiting; under v0.3: `expand` and relation-aware filters, role permissions, typed records, generated OpenAPI with Swagger UI, the `transfer` command; and under v0.4: realtime over SSE, compile-time plugins, file fields with local disk and S3 storage, file upload and download in typed routes.
+v0.1 to v0.5 are released (tags v0.1.0 to v0.5.0): library, CLI, dev mode, SQLite, auth, rules, CRUD, hooks, example project, Astro website and release workflows all work, plus everything described under v0.2: PostgreSQL, relations, mailer with password reset and email verification, rate limiting; under v0.3: `expand` and relation-aware filters, role permissions, typed records, generated OpenAPI with Swagger UI, the `transfer` command; and under v0.4: realtime over SSE, compile-time plugins, file fields with local disk and S3 storage, file upload and download in typed routes.

@@ -21,6 +21,7 @@ User documentation lives on the website: https://nikitaberezhnyj.github.io/orbit
 - Relations with `expand` and filters across relations, roles with permissions, and typed records over Go structs.
 - Typed routes, a generated OpenAPI specification with Swagger UI, and `orbit transfer` to move data between SQLite and PostgreSQL.
 - File fields with local disk or S3 storage, `Upload` and `Download` in typed routes, and compile-time plugins.
+- Social login as a plugin: Google, GitHub, Microsoft, GitLab, Discord, Apple and custom providers, with PKCE, linking by verified email and `OnLogin`.
 - Realtime subscriptions over SSE that respect read rules.
 - Migrations from code; destructive changes need confirmation.
 - Dev mode that rebuilds and restarts your project when files change.
